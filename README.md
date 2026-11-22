@@ -1,105 +1,376 @@
-## 🎯 Finalidad del repositorio
+# claude-global-config
 
-Este repositorio contiene mi configuración global de Claude Code (`~/.claude`), versionada para poder:
+Mi configuración global de Claude Code (`~/.claude`), versionada en git.
 
-- **Replicarla en cualquier equipo** con un simple `clone` + enlace simbólico, sin tener que reconstruir a mano comandos, agentes y skills.
+## 🎯 Finalidad
+
+- **Replicarla en cualquier equipo** con un `clone`, sin tener que reconstruir a mano permisos, skills, statusline y herramientas.
 - **Tener historial de cambios**: si una modificación en `settings.json` o en el `CLAUDE.md` global empeora el comportamiento, puedo ver qué cambió y revertirlo.
-- **Servir de referencia a otras personas**: los comandos, agentes y skills son públicos a propósito, por si a alguien le sirven como punto de partida o quiere adaptarlos.
+- **Servir de referencia a otras personas**: las skills, la statusline y los scripts son públicos a propósito, por si a alguien le sirven como punto de partida.
 
-Lo que **no** es este repositorio: no es un backup de mi entorno. No incluye credenciales, historial de conversaciones, ni nada atado a una máquina concreta. Solo la configuración reutilizable.
+Lo que **no** es: un backup de mi entorno. No incluye credenciales, historial de conversaciones ni nada atado a una máquina concreta. El `.gitignore` ignora todo por defecto y solo deja pasar la configuración reutilizable; aun así, bloquea `.credentials.json`, `settings.local.json`, `settings.machine.json`, `workspace.machine.json`, `.env`, claves (`*.key`, `*.pem`), `plugins/` y el `venv` de `scripts-tools`.
 
-### Instalación
+### Qué hay en el repo
 
-```bash
-git clone <url> ~/.claude-config
-ln -s ~/.claude-config/commands ~/.claude/commands
-ln -s ~/.claude-config/agents   ~/.claude/agents
-# ...
-cp settings.example.json ~/.claude/settings.json  # y rellenar lo propio
+```
+~/.claude
+├── CLAUDE.md               # instrucciones globales, se cargan en todas las sesiones
+├── .claude/CLAUDE.md       # reglas para mantener este repo (solo se carga al abrir Claude en ~/.claude)
+├── settings.json           # permisos, statusline, idioma, effort por modelo (común a todos los equipos)
+├── settings.machine.json   # NO versionado: acceso y directorios solo de este equipo
+├── workspace.machine.json  # NO versionado: carpetas de proyectos, usuario de GitHub y repos de este equipo
+├── statusline.sh           # barra de estado bajo el chat
+├── skills/                 # skills propias (una carpeta por skill con su SKILL.md)
+│   ├── claude-config-guide/
+│   ├── coding-rules/
+│   ├── generate-claude-md-code-project/
+│   ├── git-usage-rules/
+│   └── install-update-claude-config/
+└── scripts-tools/          # comandos de terminal en Python relacionados con Claude
+    ├── tools/              # un script por comando (_style.py: estilos de salida compartidos, no es un comando)
+    ├── install.py          # crea los symlinks en ~/.local/bin
+    ├── uninstall.py        # los elimina
+    └── requirements.txt
 ```
 
-# Recomendaciones de uso
+### Idiomas del repo
 
-## Hablar en ingles
+Los cambios se hablan y se diseñan en español. Lo que lee Claude (skills, `CLAUDE.md`, código y comentarios) se guarda en inglés. Lo que leen las personas (los README y el resto de la documentación) va en español.
 
-Los sistemas de tokenizacion de los textos que le mandamos la ia (tokenizer) esta entrenado sobre todo en ingles, lo que hace que sea mucho mas eficiente y barato tokenizar un texto en ingles que en español o chino.
+Excepción: en `scripts-tools`, las docstrings, los comentarios y los textos de ayuda de argparse van en español, porque son la ayuda que ves con `claude_tools`. Los nombres de variables y funciones siguen en inglés.
 
-Recomendaciones para mejorar el ingles y practicar este proceso:
+---
 
-1. Un corrector de ortografia de ingles antes de mandar los mensaje [zerogpt | grammar-checker](https://www.zerogpt.com/grammar-checker)
-2. Usar el traductor de google para encontrar las palabras que te faltan o ver si lo que pusiste tiene sentido [google translate](https://translate.google.com/?hl=es&sl=en&tl=es&op=translate)
+# 🛠️ Instalación
+
+Pensada para Linux nativo y para WSL.
+
+### 1. Dependencias del sistema
+
+```bash
+sudo apt install git jq python3 python3-venv
+```
+
+- `jq`: lo usa `statusline.sh` para leer el JSON que le pasa Claude Code.
+- `python3` y `python3-venv`: para `scripts-tools`.
+- Opcional: la CLI `code` de VS Code, para el comando `code_claude` (en VS Code: *Command Palette > Shell Command: Install 'code' command in PATH*).
+
+### 2. Instalar Claude Code
+
+Sigue la [guía oficial](https://code.claude.com/docs/en/setup) e inicia sesión una vez con `claude`. Eso crea `~/.claude` con tus credenciales.
+
+### 3. Traer la configuración a `~/.claude`
+
+El repo **es** la carpeta `~/.claude`, así que se clona directamente ahí.
+
+**Si `~/.claude` no existe:**
+
+```bash
+git clone git@github.com:m0usedev/claude-global-config.git ~/.claude
+```
+
+**Si ya existe** (lo normal tras instalar Claude Code), conviértela en el repo sin tocar tus credenciales ni tu historial:
+
+```bash
+cd ~/.claude
+
+# Aparta los archivos que el repo va a traer, si ya los tienes
+mkdir -p ~/claude-backup
+mv CLAUDE.md settings.json README.md statusline.sh ~/claude-backup/ 2>/dev/null
+
+git init
+git remote add origin git@github.com:m0usedev/claude-global-config.git
+git fetch origin
+git checkout -t origin/master
+```
+
+Si `git checkout` se queja de que algún archivo *would be overwritten*, muévelo también a `~/claude-backup` y repite.
+
+### 4. Completar la instalación con Claude (recomendado)
+
+Con el repo ya clonado, abre Claude en `~/.claude` y pídele que instale o actualice la configuración (o usa `/install-update-claude-config`). La skill ejecuta `check_claude_config`, te enseña qué falta y te guía para arreglar cada cosa: dependencias, `venv`, comandos, statusline, acceso base del equipo y alias `claude`. Si prefieres hacerlo a mano, sigue los pasos 5 a 7.
+
+Para actualizar en el futuro, pídele lo mismo. La skill hace `git fetch`, te enseña qué commits llegan antes de hacer `git pull` y vuelve a instalar lo que haya cambiado.
+
+### 5. Instalar `scripts-tools`
+
+```bash
+cd ~/.claude/scripts-tools
+python3 -m venv venv
+source ./venv/bin/activate
+pip install -r requirements.txt
+deactivate
+
+python3 ~/.claude/scripts-tools/install.py
+```
+
+`install.py` da permisos de ejecución a cada script de `tools/` y crea un symlink sin la extensión `.py` en `~/.local/bin`. Comprueba que esa carpeta está en tu `PATH`:
+
+```bash
+echo $PATH | tr ':' '\n' | grep .local/bin
+```
+
+Si no aparece, añade a tu `~/.zshrc` (o `~/.bashrc`):
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Si la statusline no aparece, dale permisos de ejecución:
+
+```bash
+chmod +x ~/.claude/statusline.sh
+```
+
+### 6. Ajustes propios del equipo: `settings.machine.json`
+
+Claude Code **no lee** `~/.claude/settings.local.json`: `settings.local.json` solo existe a nivel de proyecto (`<proyecto>/.claude/settings.local.json`). Por eso, lo que es solo de este equipo (el acceso base y los directorios con permisos propios) va en `~/.claude/settings.machine.json`, que no se versiona. Claude Code tampoco lo carga solo, así que se le pasa con `--settings`:
+
+- `claude_setup` lo añade automáticamente si el archivo existe.
+- Para `claude` a secas en la terminal, un alias en `~/.zshrc` (o `~/.bashrc`):
+
+  ```bash
+  alias claude='claude --settings "$HOME/.claude/settings.machine.json"'
+  ```
+
+- **La extensión de VS Code no lo carga**: ahí solo se aplica `settings.json`.
+
+Elige el acceso base del equipo:
+
+```bash
+manage_permission_directories set-base-access full      # acceso a todo el equipo
+manage_permission_directories set-base-access project   # solo donde abras Claude
+```
+
+Opcional: dile a Claude dónde están tus proyectos y cuál es tu GitHub con el menú guiado de `manage_workspace` (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)).
+
+### 7. Comprobar que todo funciona
+
+```bash
+check_claude_config    # revisa dependencias, repo, venv, comandos, statusline, settings.machine.json, workspace y alias
+claude_tools           # lista los comandos para elegir uno con las flechas y ver su ayuda
+hello_world            # debe imprimir "hello world!"
+claude_setup normal    # arranca Claude; debajo del chat debe verse la statusline
+```
+
+### Desinstalar `scripts-tools`
+
+```bash
+python3 ~/.claude/scripts-tools/uninstall.py
+```
+
+Solo elimina los symlinks de `~/.local/bin` que apuntan a `scripts-tools/tools`; no toca los scripts originales ni nada que no haya creado `install.py`.
+
+---
+
+# 🚀 Utilidades y forma de uso
+
+## Arrancar Claude con un perfil: `claude_setup`
+
+```bash
+claude_setup <super-easy|easy|normal|hard>
+```
+
+| Modo | Modelo | Effort | Thinking | Para qué |
+|---|---|---|---|---|
+| `super-easy` | Sonnet | medium | apagado | tareas triviales |
+| `easy` | Sonnet | high | apagado | tareas sencillas que requieren algo más de cuidado |
+| `normal` | Opus | medium | activado | el día a día |
+| `hard` | Opus | high | activado | tareas complejas |
+
+Todos arrancan en **modo plan**: Claude investiga y propone un plan, y no toca nada hasta que lo apruebas. El thinking se apaga con `MAX_THINKING_TOKENS=0`. Si existe `~/.claude/settings.machine.json`, se pasa con `--settings`.
+
+Los perfiles se definen solo en `scripts-tools/tools/claude_setup.py`. Si cambias uno, cámbialo ahí.
+
+## `CLAUDE.md` global
+
+Se carga en todas las sesiones, en cualquier proyecto. Tiene tres bloques:
+
+- **Idioma**: Claude responde en español salvo que el mensaje pida inglés, y el código, los identificadores, los mensajes de commit y los términos técnicos se quedan en su forma original.
+- **Git**: antes de cualquier comando git, Claude carga y sigue la skill `git-usage-rules`. Va aquí para que se cumpla siempre, sin depender de que Claude decida cargar la skill.
+- **Trabajar entre proyectos**: las reglas para moverse a otro proyecto y para usar GitHub (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)).
+
+Las reglas de un proyecto concreto van en el `CLAUDE.md` de ese proyecto, no aquí (la skill `generate-claude-md-code-project` lo genera).
+
+## `.claude/CLAUDE.md`: mantenimiento de este repo
+
+Solo se carga cuando abres Claude dentro de `~/.claude`, así que no afecta a tus otros proyectos. Le pide a Claude que, tras cualquier cambio en el repo, revise si hay que actualizar los README u otra documentación, y fija los idiomas (ver [Idiomas del repo](#idiomas-del-repo)). También le pide que, al añadir o cambiar un script, mantenga al día su docstring, que es la ayuda que muestra `claude_tools`.
+
+## `settings.json`
+
+### Permisos
+
+| Tipo | Qué incluye |
+|---|---|
+| **allow** (sin preguntar) | `npm run/test/list/outdated/audit/ci/install`, `python`, `python3`, `python -m venv`, `pip list`, `pip freeze`, `pytest`, `mkdir`, `touch`, `chmod +x`; git de solo lectura (`status`, `diff`, `log`, `show`, `blame`, `grep`, `branch` para listar, `tag -l`, `remote -v`, `stash list`, `fetch`, `ls-remote`, y `fetch`/`rev-list`/`remote -v` con `git -C`…) y `git switch`; `gh repo list/view` y `gh search`; `claude_tools`, `manage_workspace` (`list`, `projects`, `lock`) |
+| **ask** (pregunta antes) | git que cambia lo local (`add`, `commit`, `checkout`, `restore`, `reset`, `rebase`, `merge`, `pull`, `cherry-pick`, `revert`, `rm`, `mv`, `stash push/pop/drop`, borrar o renombrar ramas y tags); instalar o desinstalar paquetes (`npm uninstall`, `npm install -g`, `npx`, `pip install/uninstall`); `sudo`, `curl`, `wget`, `kill`; `manage_workspace unlock` (dar permiso para editar otro proyecto) |
+| **deny** (bloqueado) | `git push` y `git clean` (también sin argumentos y con `git -C`), `npm publish`, `rm -rf`; leer o editar secretos: `.env`, `secrets/`, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.npmrc`, `~/.pypirc`, `~/.docker/config.json`, `*.pem`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*` |
+
+Las reglas se evalúan en orden **deny → ask → allow**, y gana la primera que coincida: un `deny` siempre gana a un `allow`. Las listas de los distintos archivos de settings se suman, no se sustituyen.
+
+- `defaultMode: acceptEdits`: Claude edita sin preguntar dentro del directorio de trabajo y de los `additionalDirectories`, y pide permiso para cualquier comando que no esté en `allow`.
+- `additionalDirectories: []`: en el archivo común no se da acceso extra. El acceso base de cada equipo va en `settings.machine.json` (ver la instalación, paso 6). Con acceso total (`"/"`) y `acceptEdits`, Claude puede **leer y editar** cualquier carpeta del equipo sin preguntar, salvo lo que bloquee `deny`.
+
+### Directorios con permisos propios: `manage_permission_directories`
+
+Además del acceso base, cada directorio puede tener su propio nivel. Se hace con reglas `Read(...)` y `Edit(...)` dentro de `allow`, `ask` o `deny`:
+
+```json
+"deny":  ["Read(//opt/secretos/**)", "Edit(//opt/secretos/**)"],
+"allow": ["Edit(~/proyectos/**)"]
+```
+
+Ojo con la sintaxis de las rutas en las reglas: `//ruta` es absoluta, `~/ruta` parte del home y **`/ruta` es relativa a `~/.claude`**, no a la raíz del disco.
+
+`manage_permission_directories` se encarga de esa sintaxis:
+
+```bash
+manage_permission_directories          # menú: ver, añadir, editar y eliminar directorios
+manage_permission_directories list     # solo muestra los directorios por nivel
+```
+
+Muestra los directorios de `settings.json` (solo lectura) y de `settings.machine.json`, y guarda los cambios en `settings.machine.json` después de hacer una copia en `~/.claude/backups/`. Un `deny` bloquea las herramientas de archivos de Claude (Read, Edit, Write, Grep, Glob), pero no garantiza bloquear comandos de Bash como `cat`.
+
+### Hooks
+
+| Evento | Comando | Qué hace |
+|---|---|---|
+| `SessionStart` | `manage_workspace context` | Al empezar cada sesión le pasa a Claude un resumen del workspace: carpetas de proyectos, usuario de GitHub, repos asociados y en qué proyecto está. No imprime nada si no has configurado el workspace. |
+| `PreToolUse` (`Edit`, `Write`, `NotebookEdit`) | `manage_workspace guard` | Bloquea las ediciones en un proyecto distinto del actual que no hayas desbloqueado. Si el propio hook falla, deja pasar la edición y lo avisa. |
+
+Los dos llaman al script por su ruta con `python3` y solo usan la librería estándar, así que funcionan aunque no exista el `venv`.
+
+### Otros ajustes
+
+- `language: spanish`: idioma de la interfaz y de las respuestas.
+- `autoMemoryEnabled: false`: Claude no guarda memoria automática entre sesiones.
+- `modelSettings`: effort `xhigh` fijo para `claude-opus-5-5`.
+- `statusLine`: ejecuta `~/.claude/statusline.sh`.
+
+## Proyectos y GitHub: `manage_workspace`
+
+Sirve para que Claude sepa dónde están tus proyectos en el equipo, pueda moverse entre ellos y compararlos con GitHub.
+
+```bash
+manage_workspace
+```
+
+Abre un menú guiado. Cada vez que vuelve al menú te enseña cómo está configurado: tu usuario de GitHub, las carpetas raíz con cuántos proyectos git tiene cada una y los repos asociados, avisando de las carpetas que ya no existen. Desde ahí puedes:
+
+- añadir, editar o quitar carpetas raíz (con una descripción opcional, por ejemplo `trabajo` o `personal`). Al añadir, primero te sugiere las carpetas de tu home que contienen proyectos git, ordenadas por cuántos tienen. La elegida queda escrita en el campo de la ruta para que puedas afinarla, o puedes escribir otra;
+- poner o cambiar tu usuario de GitHub;
+- asociar una carpeta a un repo, eligiéndola de la lista de proyectos encontrados o escribiendo otra; te sugiere el repo a partir de su `origin` o de `<tu-usuario>/<carpeta>`;
+- editar o quitar esas asociaciones;
+- ver los proyectos con su repo y si van por delante o por detrás del remoto (con `git fetch` opcional).
+
+Al escribir una ruta, `Tab` o `/` despliegan las carpetas que hay en ese punto para autocompletar, y `~` funciona. Mientras escribes, el menú comprueba que la carpeta existe y que no es ya una carpeta raíz. Si no cumple, te dice por qué y no te deja confirmarla. El repo se valida igual: tiene que tener el formato `owner/repo`.
+
+`manage_workspace list` y `manage_workspace projects [--fetch]` solo muestran. Los subcomandos con parámetros (`add-root`, `set-github`, `link`…) existen para que Claude pueda configurarlo si se lo pides, porque él no puede manejar el menú. Están todos en `claude_tools manage_workspace`.
+
+- **Carpetas raíz**: puedes tener varias y organizarlas como quieras. Al añadir una, también se añade a `additionalDirectories` de `settings.machine.json`, así que Claude la lee sin preguntar aunque el acceso base sea `project`.
+- **Qué es un proyecto**: subiendo desde un archivo, la primera carpeta con `.git` o `.claude`, o con un repo asociado. Si no hay ninguna, la carpeta de primer nivel dentro de la raíz.
+- **Repo de un proyecto**: el que asocies con `link`; si no, su `origin`; si no tiene, Claude lo busca entre los repos de tu usuario de GitHub. `gh` es opcional: sin él Claude puede comparar con `git fetch`, pero no listar tus repos.
+- Todo se guarda en `~/.claude/workspace.machine.json`, que no se versiona.
+
+### Reglas al moverse a otro proyecto
+
+Están en el `CLAUDE.md` global. El proyecto actual es en el que abriste Claude, y en él trabaja con normalidad. Si necesita otro:
+
+1. **Mandan sus reglas**: antes de trabajar en él lee su `CLAUDE.md`, `.claude/CLAUDE.md` y `.claude/settings.json`. Claude Code no los carga solo para carpetas fuera del proyecto actual.
+2. **Solo lectura**: puede leer y analizar, pero no modificar.
+3. **Pregunta antes de cambiarlo**: si llega a la conclusión de que hay que tocar algo, te lo explica y te pide permiso. Si aceptas, ejecuta `manage_workspace unlock <proyecto>` (te sale el aviso de permiso) y a partir de ahí trabaja allí con normalidad durante esa sesión, siempre con las reglas de ese proyecto. Si te niegas, no toca nada y te da un resumen de los cambios que proponía (qué archivos, qué cambia en cada uno y por qué), para que los apliques tú o se los pidas más tarde en una sesión de ese proyecto.
+
+La regla 2 la hace cumplir el hook `guard` para las herramientas de archivos. Los comandos de Bash no los controla, así que ahí depende de que Claude siga la regla. Si abres Claude en una carpeta raíz, todo lo que hay dentro cuenta como proyecto actual. `manage_workspace lock <proyecto>` lo vuelve a dejar en solo lectura. Los desbloqueos duran solo esa sesión y se guardan en `~/.claude/workspace-sessions/`.
+
+Con GitHub, Claude puede ver si tu copia local está desactualizada (`git fetch` y comparar con la rama remota), leer la versión remota en vez de la local (`git show origin/<rama>:<archivo>`) o, si el repo no está clonado, consultarlo con `gh` o con un clon temporal en el scratchpad. Nunca hace push.
+
+## Statusline
+
+Claude Code le pasa a `statusline.sh` un JSON con el estado de la sesión, y el script pinta:
+
+```
+[Opus 5.5] | 🧠 ON | ⚡ effort: xhigh | 📊 ctx: 34% | 🎯 tokens: 58% | ⏳ reset en: 2h 30m
+```
+
+| Campo | Qué muestra |
+|---|---|
+| `[Modelo]` | el modelo de la sesión |
+| `🧠` | si el thinking está activado |
+| `⚡ effort` | nivel de esfuerzo (`--` si el modelo no lo soporta) |
+| `📊 ctx` | porcentaje de la ventana de contexto usado; a partir del 50% la calidad empieza a bajar |
+| `🎯 tokens` | porcentaje consumido del límite de uso de 5 horas |
+| `⏳ reset en` | tiempo hasta que se reinicia ese límite |
+
+Más información en la [documentación de la statusline](https://code.claude.com/docs/en/statusline).
+
+## Skills
+
+Claude las carga por su cuenta cuando la tarea encaja con su descripción. También puedes invocarlas a mano con `/<nombre>`.
+
+| Skill | Qué hace |
+|---|---|
+| `/claude-config-guide` | Para preguntar sobre esta configuración desde cualquier proyecto: qué hace un comando de `scripts-tools` y con qué parámetros, por qué Claude se comporta de cierta forma, dónde se configura algo o qué falta en el equipo. Le indica a Claude dónde mirar en cada caso (el README, `claude_tools`, el código del script, `settings.json`, las skills, `check_claude_config --no-fetch`…) y le prohíbe ejecutar comandos con efectos (abrir menús, arrancar Claude, abrir el navegador) solo para averiguarlo. `~/.claude` lo trata como otro proyecto, en solo lectura: si la respuesta implica un cambio, te propone hacerlo en una sesión abierta en `~/.claude`. |
+| `/coding-rules` | Mi forma de programar: nombres en inglés (en código legado en español se respeta el nombre original: `calcularNominaWithRetry`), una responsabilidad por función, una función orquestadora que controla la secuencia en vez de encadenar llamadas, errores que se lanzan y decide el orquestador (no `null` como señal de fallo), comentarios por función, tipado, y cuándo y cómo crear clases y elegir su visibilidad. |
+| `/generate-claude-md-code-project` | Analiza un repo sin modificarlo y genera o actualiza su `CLAUDE.md` con una plantilla fija (stack con versiones, estructura, dónde va el código nuevo, comandos, convenciones, tests, qué no tocar). Pregunta lo que no puede verificar antes de escribir. |
+| `/git-usage-rules` | Cómo usa Claude git según el nivel de permiso. Los comandos en `allow` los ejecuta directamente. Antes de uno en `ask` explica qué comando es, por qué lo necesita, qué va a cambiar y si se puede deshacer. Con uno en `deny` no lo intenta ni busca rodeos: te explica qué haría falta y por qué está bloqueado, y te da el comando para ejecutarlo tú con `! <comando>`. |
+| `/install-update-claude-config` | Instala, completa o actualiza esta configuración en el equipo. Ejecuta `check_claude_config`, te enseña qué falta o qué hay nuevo en `origin` y te guía para arreglar cada punto (dependencias, `git pull`, `venv`, comandos, statusline, acceso base y alias). |
+
+Para añadir una skill: crea `skills/<nombre>/SKILL.md` con un frontmatter `name` y `description`. La descripción es lo que Claude usa para decidir cuándo cargarla, así que tiene que decir claramente cuándo aplica.
+
+## `scripts-tools`: comandos de terminal
+
+| Comando | Qué hace |
+|---|---|
+| `claude_setup <modo>` | Arranca Claude con un perfil (ver arriba). |
+| `claude_tools` | Lista los comandos de `scripts-tools`: si están instalados, qué hacen y cómo se usan. En una terminal abre una lista para elegir uno con las flechas (o escribiendo para filtrar) y ver su ayuda completa, y vuelve a la lista hasta elegir `Exit`. Fuera de una terminal (por ejemplo cuando lo ejecuta Claude) o con `--list`, imprime la tabla. `claude_tools <comando>` muestra directamente la ayuda completa (su docstring y, si usa argparse, su `--help`). `--json` para la salida en JSON y `--check` para comprobar que todos tienen docstring. Lee los scripts sin ejecutarlos. No depende de la shell. |
+| `check_claude_config` | Revisa la instalación sin cambiar nada: dependencias del sistema (`code` y `gh` opcionales), estado del repo y commits nuevos en `origin` (hace `git fetch`; `--no-fetch` para evitarlo), `venv` y `requirements`, comandos enlazados y documentados, `PATH`, statusline, `settings.machine.json`, workspace y alias `claude`. Por cada fallo indica cómo arreglarlo. `--json` saca el resultado para la skill. Termina con código 1 si falta algo. Solo usa la librería estándar, así que funciona aunque no exista el `venv`. |
+| `manage_permission_directories` | Muestra los directorios por nivel de permiso y permite añadirlos, editarlos y eliminarlos en `settings.machine.json`. `list` solo los muestra; `set-base-access full\|project` fija el acceso base del equipo. |
+| `manage_workspace` | Menú guiado para ver y editar las carpetas de proyectos, tu usuario de GitHub y los repos asociados. También lista los proyectos con su estado respecto al remoto (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)). `unlock`/`lock` dan o quitan permiso a Claude para editar otro proyecto; `context` y `guard` los usan los hooks. |
+| `code_claude` | Abre `~/.claude` en VS Code. Necesita la CLI `code`. |
+| `support_tools` | Abre en el navegador el corrector de inglés y Google Translate. Usa `xdg-open` en Linux y `cmd.exe` en WSL (lo detecta solo). |
+| `hello_world` | Prueba de que la instalación funciona. |
+
+### Añadir un comando nuevo
+
+1. Crea `scripts-tools/tools/<nombre>.py` con el mismo encabezado que los demás: el shebang y el bloque que relanza el script con el Python del `venv`. Justo después, una docstring en español con un resumen de una frase y un bloque `Uso:` con sus parámetros: es la ayuda que muestra `claude_tools`. Los comentarios del script también van en español.
+2. Para lo que imprime, usa `_style` (`import _style as style`): títulos, secciones, símbolos de estado, tablas alineadas, mensajes de éxito y de error. Así todos los comandos se ven igual. Si una línea no cabe en la terminal, continúa en la siguiente alineada con su columna (las rutas se parten por las `/`), así que nunca se corta contenido. Los colores se apagan solos cuando la salida no va a una terminal (tuberías, `--json`, hooks) o si defines `NO_COLOR`; con `FORCE_COLOR` se fuerzan. Los archivos que empiezan por `_` no se instalan como comandos.
+3. Si necesita librerías nuevas, instálalas con el `venv` activado y actualiza la lista: `pip freeze > requirements.txt`.
+4. Vuelve a ejecutar `python3 ~/.claude/scripts-tools/install.py`. El comando queda disponible como `<nombre>`, sin `.py`.
+
+---
+
+# 💡 Recomendaciones de uso
+
+## Escribir en inglés
+
+Los tokenizers con los que se procesan los textos que mandamos a la IA están entrenados sobre todo en inglés, así que un texto en inglés ocupa menos tokens que el mismo texto en español o en chino: es más eficiente y más barato.
+
+Para practicar y escribir mejor (`support_tools` abre ambos):
+
+1. Pasar el mensaje por un corrector de inglés antes de enviarlo: [ZeroGPT Grammar Checker](https://www.zerogpt.com/grammar-checker).
+2. Usar el traductor para encontrar las palabras que faltan o comprobar que lo escrito tiene sentido: [Google Translate](https://translate.google.com/?hl=es&sl=en&tl=es&op=translate).
 
 ## Tareas concisas, marcadas y acotadas
 
-Cuando una tarea crece, tanto en numero de mensajes en la conversaicon como en el tamaño de la respuesta / actiones que tiene que realizar claude, la efectividad y la claridad de lo que tieen que hacer se diluye.
+Cuando una tarea crece, ya sea en número de mensajes o en el tamaño de la respuesta y de las acciones que tiene que hacer Claude, la efectividad y la claridad se diluyen.
 
-En el caso de una **conversacion larga** claude tienede a tener mas en cuenta los primeros y ultimo mensaje, haciendo que se diluya lo del medio, sin mencionar el tamaño que ya este ocupando la conversacion en el contexto, empezando a decrecer la eficacia a partir del 50%.
+- **Conversaciones largas**: Claude tiende a tener más en cuenta el primer y el último mensaje y diluye lo del medio. Además, cuanto más contexto ocupa la conversación, más baja la eficacia, sobre todo a partir del 50% (lo verás en `📊 ctx` de la statusline).
+- **Textos muy largos o tareas que exigen revisar mucho código**: pasa lo mismo. Un refactor que implique leer 50 000 líneas pierde control. Funciona mejor cuando conoces la mayor parte de la tarea y le dejas marcado el camino. No se trata de invertir una hora haciéndola tú, sino diez minutos en un buen prompt para que la haga Claude.
+- **Respuestas muy largas con muchas acciones**: aumenta el riesgo de que alucine o haga cosas no planeadas; siguiendo con el ejemplo, que toque funciones que le dijiste que no tocara.
 
-**Este mismo efecto de diluido sucede con textos que le mandes que sea muy largos** y o que impliquen mucha cantidad de informacion que el tenaga que revisar del proyecto para llevar acabo la tarea, como por ejemplo un refactor que implique leer 50 mil lineas de codigo. Lo mas apropiado para tener un buen control de lo que hacemos es usarle en casos donde le decimos y tenemos conocimientos de la gran mayoria de la tarea que queremos que haga, asi le dejaremos marcado todo el camino que tiene que hacer. No queremos invertir una hora haciendola, es mas facil 10 minutos en un buen pront para que la haga el.
+En conclusión:
 
-En el caso del **tamaño de una respuesta** si esta es muy larga y tiene que hacer muchas actiones tambien es posible que alucine y haga cosas que no estaban planeadas en un principio. Siguiendo con el ejemplo del refactor anterior que toque funciones que le dijiste que no tocase o que no tendria que haber tocado para lo que tenia que hacer.
-
-En conclusion:
-
-1. Un chat tiene que ser sobre una tarea especifica, no mas.
-2. Se claro y conciso en lo que tiene que realizar.
-3. Que la ejecucion que tiene que realizar siga la misma filosofia de simpleza y concision para tener un mayor control y eficiencia.
-
-# statusbar
-
-Tenego una statusbar personalizada `statusline.sh` que muestra el modelo que se esta usando, si tienel thinking mode activado, el contexto usado en el chat, los tokens usados y cuanto falta para que se reseteen.
-
-Esto esta configurado tambien en los settings.json
-
-```json
-"statusLine": {
-  "type": "command",
-  "command": "~/.claude/statusline.sh"
-}
-```
-
-Apareciendo algo como.
-
-```
-[Sonnet] | 🧠 ON | 📊 ctx: 34% | 🎯 tokens: 58% | ⏳ reset en: 2h 30m
-```
-
-En caso de que no funcione prueba prineor a daler al archivo permisos de ejecucion con `chmod +x ~/.claude/statusline.sh`.
-
-Mas info sobre la personalizacion en [statusline](https://code.claude.com/docs/en/statusline).
+1. Un chat, una tarea concreta.
+2. Sé claro y conciso con lo que tiene que hacer.
+3. Que la ejecución siga la misma filosofía de simpleza y concisión, para tener más control y eficiencia.
+4. El primer prompt es el que más importa: dale desde el principio las skills y el contexto que necesita la tarea.
 
 ---
 
-# rules
+# 📝 Ideas pendientes
 
-`rules/local-projects.md` es una regla global que se carga en todas las sesiones. Le explica a Claude como estan organizados mis repos en local (`~/projects/github.com/<org>/<a>/<b>/<c>`, la misma estructura que usan `ghc` y `venv` del Profile) para que, cuando una API llama a otra que tengo clonada, pueda seguir la peticion hasta el repo destino en vez de tratarla como caja negra. En los otros repos solo lee (nunca edita) y respeta su propio `.claude/` (CLAUDE.md y deny de settings.json). Para que lea sin pedir permiso, `settings.json` tiene `permissions.additionalDirectories` apuntando a `~/projects/github.com`.
-
----
-
-# comandos para ocnfigurar el modelo
-
-```bash
-alias claude-super-easy='MAX_THINKING_TOKENS=0 claude --permission-mode auto --model sonnet --effort medium'
-alias claude-easy='MAX_THINKING_TOKENS=0 claude --permission-mode plan --model sonnet --effort high'
-alias claude-normal='claude --permission-mode plan --model opus --effort medium'
-alias claude-hard='claude --permission-mode plan --model opus --effort high'
-```
-
-```bash
-MAX_THINKING_TOKENS=0 claude --permission-mode auto --model sonnet --effort medium
-MAX_THINKING_TOKENS=0 claude --permission-mode plan --model sonnet --effort high
-claude --permission-mode plan --model opus --effort medium
-claude --permission-mode plan --model opus --effort high
-```
-
-# cosas que meter en el claude.md
-
-- mirar una forma de que me recuerde que use el ingles antes de seguir tokenizando alguna conversacion.
-- que las respuestas que me de sean en ingles.
-- que me de una alerta si alguna habilidad o configuracion la tengo en otro idioma que no sea ingles
-
-- ver como manipular el modo thinking
-
-- poder ver en los datos debajo del chat: modelo, thinming on / off, porcentaje contexto (alerta al 50%), uso de tokens, tiempo faltante para el reset de los tokens
-
-- es muchisimo mas importante el primer pront que los siguientes (ver el dale las skils y datos necesraios para el contexto de latarea antes de empezarla)
+- Que Claude me recuerde escribir en inglés antes de seguir gastando tokens en una conversación.
+- Que las respuestas sean en inglés (ahora el `CLAUDE.md` y `settings.json` están configurados en español).
+- Un aviso si alguna skill o configuración está en un idioma que no sea inglés.
+- Ver cómo controlar mejor el modo thinking (ahora solo se apaga con `MAX_THINKING_TOKENS=0` en `claude_setup`).
+- Una alerta visual en la statusline al llegar al 50% de contexto.

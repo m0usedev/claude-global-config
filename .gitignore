@@ -8,6 +8,7 @@
 !.gitignore
 !README.md
 !CLAUDE.md
+!.claude/CLAUDE.md
 !settings.json
 !commands/**
 !agents/**
@@ -21,9 +22,14 @@
 # Y aun así, bloquear lo peligroso dentro de lo permitido
 .credentials.json
 settings.local.json
+settings.machine.json
+workspace.machine.json
+workspace-sessions/
 **/.env
 **/*.key
 **/*.pem
 plugins/**
 scripts-tools/venv
-scripts-tools/__pycache__
+**/__pycache__/
+
+skills/synced/*

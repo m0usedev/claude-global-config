@@ -8,6 +8,17 @@ venv_python = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__f
 if os.path.exists(venv_python) and sys.executable != venv_python:
     os.execv(venv_python, [venv_python] + sys.argv)
 
+"""
+Abre ~/.claude en VS Code.
+
+Uso:
+  code_claude
+
+Necesita la CLI `code` (en VS Code: Command Palette > Shell Command: Install 'code' command in PATH).
+"""
+
+import _style as style
+
 
 def main():
     claude_dir = Path.home() / ".claude"
@@ -15,9 +26,9 @@ def main():
     try:
         os.execvp("code", ["code", str(claude_dir)])
     except FileNotFoundError:
+        print(style.error("'code' command not found"), file=sys.stderr)
         print(
-            "Error: 'code' command not found. Install the VS Code CLI "
-            "(Command Palette > Shell Command: Install 'code' command in PATH).",
+            style.hint("install the VS Code CLI: Command Palette > Shell Command: Install 'code' command in PATH"),
             file=sys.stderr,
         )
         sys.exit(1)

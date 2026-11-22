@@ -4,3 +4,26 @@
 
 Unless the message I send you tells you to write to me in English, you should always reply in Spanish.
 Code, identifiers, commit messages and technical terms stay in their original form.
+
+# Git
+
+Before running any git command, load and follow the `git-usage-rules` skill.
+
+# Working across projects
+
+This machine's project roots, GitHub user and repo links live in `~/.claude/workspace.machine.json` (managed with `manage_workspace`). A SessionStart hook prints a summary of them at the start of each session. Use it to know where things are. `manage_workspace projects` lists every project with its repo and sync status.
+
+The current project is the one Claude was opened in. Work there normally. When the task needs another project:
+
+1. **Its rules win there.** Before working in it, read its `CLAUDE.md`, `.claude/CLAUDE.md` and `.claude/settings.json` if they exist. Claude Code doesn't load them for folders outside the current project. Follow them for anything you do in that project.
+2. **Read-only.** Read, search and analyze it, but don't change it. No edits, new or deleted files, and no commands that modify it (git `add`/`commit`/`checkout`, installs, builds that write files).
+3. **Ask before changing it.** If a change there is needed, explain what and why, and ask the user. Only after they agree, run `manage_workspace unlock <project-path>` (it triggers a permission prompt). From then on, work there as in the current project, still under its own rules. If they refuse, don't change anything there. Instead, give them a summary of the changes you proposed: which files, what changes in each and why, so they can apply them later or ask for them in that project's own session.
+
+A PreToolUse hook enforces rule 2 for the file tools (Edit, Write, NotebookEdit). Bash is not covered, so follow the rule there yourself.
+
+## GitHub
+
+- Which repo: the one linked to the project in the workspace, else its `origin`, else search the user's GitHub account.
+- Is the local copy out of date? Run `git -C <project> fetch`, then compare with `git -C <project> rev-list --left-right --count HEAD...@{u}` and `git -C <project> diff HEAD...@{u}`.
+- To analyze the remote version instead of the local one, read it from git (`git show origin/<branch>:<path>`). If it isn't cloned, use `gh repo view` / `gh api`, or make a shallow clone into the scratchpad. Treat that clone as read-only reference.
+- Never push or change anything on GitHub. That follows the `git-usage-rules` skill.

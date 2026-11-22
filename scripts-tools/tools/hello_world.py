@@ -7,6 +7,13 @@ venv_python = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__f
 if os.path.exists(venv_python) and sys.executable != venv_python:
     os.execv(venv_python, [venv_python] + sys.argv)
 
+"""
+Imprime "hello world!" para comprobar que scripts-tools está instalado y en el PATH.
+
+Uso:
+  hello_world
+"""
+
 def main():
   print("hello world!")
 

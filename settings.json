@@ -7,19 +7,77 @@
       "Bash(npm list *)",
       "Bash(npm outdated)",
       "Bash(npm audit)",
+      "Bash(npm ci)",
+      "Bash(npm install)",
       "Bash(python *)",
       "Bash(python3 *)",
       "Bash(python -m venv *)",
       "Bash(pip list)",
       "Bash(pip freeze)",
-      "Bash(pytest *)"
+      "Bash(pytest *)",
+      "Bash(mkdir *)",
+      "Bash(touch *)",
+      "Bash(chmod +x *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git blame *)",
+      "Bash(git shortlog*)",
+      "Bash(git reflog)",
+      "Bash(git describe*)",
+      "Bash(git grep *)",
+      "Bash(git ls-files*)",
+      "Bash(git ls-tree *)",
+      "Bash(git cat-file *)",
+      "Bash(git rev-parse *)",
+      "Bash(git merge-base *)",
+      "Bash(git branch)",
+      "Bash(git branch -a*)",
+      "Bash(git branch -r*)",
+      "Bash(git branch -v*)",
+      "Bash(git branch --list*)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch --contains *)",
+      "Bash(git tag)",
+      "Bash(git tag -l*)",
+      "Bash(git tag --list*)",
+      "Bash(git remote)",
+      "Bash(git remote -v)",
+      "Bash(git remote show *)",
+      "Bash(git stash list*)",
+      "Bash(git stash show*)",
+      "Bash(git worktree list*)",
+      "Bash(git config --get *)",
+      "Bash(git config --list*)",
+      "Bash(git fetch*)",
+      "Bash(git switch *)",
+      "Bash(git -C * status*)",
+      "Bash(git -C * diff*)",
+      "Bash(git -C * log*)",
+      "Bash(git -C * show*)",
+      "Bash(git -C * fetch*)",
+      "Bash(git -C * rev-list *)",
+      "Bash(git -C * remote -v)",
+      "Bash(git ls-remote *)",
+      "Bash(gh repo list*)",
+      "Bash(gh repo view *)",
+      "Bash(gh search *)",
+      "Bash(claude_tools*)",
+      "Bash(manage_workspace)",
+      "Bash(manage_workspace list)",
+      "Bash(manage_workspace projects*)",
+      "Bash(manage_workspace lock *)"
     ],
     "deny": [
       "Bash(git push *)",
       "Bash(git clean *)",
+      "Bash(git push)",
+      "Bash(git clean)",
+      "Bash(git -C * push*)",
+      "Bash(git -C * clean*)",
       "Bash(npm publish *)",
       "Bash(rm -rf *)",
-      "Bash(rm -rf /)",
       "Read(.env)",
       "Read(.env.*)",
       "Read(**/.env)",
@@ -49,10 +107,25 @@
       "Edit(~/.pypirc)"
     ],
     "ask": [
-      "Bash(git *)",
-      "Bash(npm install)",
-      "Bash(npm install *)",
-      "Bash(npm ci)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout *)",
+      "Bash(git restore *)",
+      "Bash(git reset *)",
+      "Bash(git rebase *)",
+      "Bash(git merge *)",
+      "Bash(git pull *)",
+      "Bash(git cherry-pick *)",
+      "Bash(git revert *)",
+      "Bash(git rm *)",
+      "Bash(git mv *)",
+      "Bash(git stash push*)",
+      "Bash(git stash pop*)",
+      "Bash(git stash drop*)",
+      "Bash(git branch -d *)",
+      "Bash(git branch -D *)",
+      "Bash(git branch -m *)",
+      "Bash(git tag -d *)",
       "Bash(npm uninstall *)",
       "Bash(npm install -g *)",
       "Bash(npx *)",
@@ -63,12 +136,35 @@
       "Bash(sudo *)",
       "Bash(curl *)",
       "Bash(wget *)",
-      "Bash(chmod *)",
-      "Bash(kill *)"
+      "Bash(kill *)",
+      "Bash(manage_workspace unlock *)",
+      "Bash(python3 *manage_workspace.py unlock *)",
+      "Bash(python *manage_workspace.py unlock *)"
     ],
-    "defaultMode": "default",
-    "additionalDirectories": [
-      "/home/alvarosobrino/projects/github.com"
+    "defaultMode": "acceptEdits",
+    "additionalDirectories": []
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/tools/manage_workspace.py\" context"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/tools/manage_workspace.py\" guard"
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
@@ -76,10 +172,10 @@
     "command": "~/.claude/statusline.sh"
   },
   "language": "spanish",
-  "autoMemoryEnabled": false,
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "xhigh"
     }
-  }
+  },
+  "autoMemoryEnabled": false
 }

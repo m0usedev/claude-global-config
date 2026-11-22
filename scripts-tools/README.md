@@ -24,6 +24,12 @@ La finalidad de los **scripts-tools** es el poder hacer acciones referentes a cl
 
 7. Prueba `hello_world`.
 
+8. Comprueba toda la instalación con `check_claude_config`: te dice qué falta y cómo arreglarlo.
+
+Para ver qué comandos hay, cuáles están instalados y cómo se usa cada uno, ejecuta `claude_tools`: en una terminal abre una lista para elegir un comando con las flechas y ver su ayuda completa (`claude_tools --list` imprime solo la tabla y `claude_tools <comando>` va directo a la ayuda de uno). Esa ayuda sale de la docstring de cada script, así que al crear o cambiar un script hay que mantenerla al día.
+
+Los comandos disponibles y lo que hace cada uno también están en el [README principal](../README.md#scripts-tools-comandos-de-terminal).
+
 ## Desinstalar
 
 Para quitar los enlaces simbolicos creados por `install.py`:

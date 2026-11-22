@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Symlink every script in tools/ into ~/.local/bin so it's runnable from anywhere."""
+"""Crea en ~/.local/bin un symlink a cada script de tools/ para poder ejecutarlo desde cualquier sitio."""
 import os
 import stat
 from pathlib import Path
@@ -11,7 +11,7 @@ BIN_DIR = Path.home() / ".local" / "bin"
 def main():
     BIN_DIR.mkdir(parents=True, exist_ok=True)
 
-    scripts = sorted(TOOLS_DIR.glob("*.py"))
+    scripts = sorted(TOOLS_DIR.glob("[!_]*.py"))
     if not scripts:
         print(f"No scripts found in {TOOLS_DIR}")
         return
