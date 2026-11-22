@@ -1,0 +1,15 @@
+{
+  "description": "Tells Claude where the logbook is, whether today's note exists and whether the last day was left open",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/systems.py\" context logbook"
+          }
+        ]
+      }
+    ]
+  }
+}

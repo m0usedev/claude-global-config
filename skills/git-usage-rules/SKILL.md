@@ -42,9 +42,19 @@ Do not try it, and do not look for an equivalent that bypasses the rule (another
 
 If the harness denies a command not listed here, apply the same steps.
 
+## Exception: instances of installed systems
+
+The data folders of the installable systems are listed in `~/.claude/systems.machine.json`, for example a documentation vault. When an instance's `history` option is `claude-commits`, the user chose at install time that Claude keeps its history. There, after each meaningful change, save it without asking:
+
+```bash
+python3 ~/.claude/scripts-tools/internal/systems.py snapshot <system> --path <instance> -m "<what changed>"
+```
+
+The command only commits inside that instance's own repo. It refuses any other folder and never pushes. Don't run `git add`, `git commit` or any other git command that changes the instance directly: those still follow the levels above. With any other `history` value, don't commit there.
+
 ## General rules
 
-- Only commit or push when the user asks for it.
+- Only commit or push when the user asks for it. The only exception is `snapshot` in the instances above.
 - If the current branch is the main branch (`master`/`main`) and the user asks to commit, propose creating a branch first.
 - Never include secrets (`.env`, credentials, keys) in a commit. Warn the user if they ask for it.
 - Prefer non-destructive options: `git stash` over `git checkout -- .`, `git reset --soft` over `--hard`, `git revert` over rewriting shared history.

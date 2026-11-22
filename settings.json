@@ -66,8 +66,7 @@
       "Bash(claude_tools*)",
       "Bash(manage_workspace)",
       "Bash(manage_workspace list)",
-      "Bash(manage_workspace projects*)",
-      "Bash(manage_workspace lock *)"
+      "Bash(manage_workspace projects*)"
     ],
     "deny": [
       "Bash(git push *)",
@@ -137,9 +136,8 @@
       "Bash(curl *)",
       "Bash(wget *)",
       "Bash(kill *)",
-      "Bash(manage_workspace unlock *)",
-      "Bash(python3 *manage_workspace.py unlock *)",
-      "Bash(python *manage_workspace.py unlock *)"
+      "Bash(python3 *internal/workspace.py unlock *)",
+      "Bash(python *internal/workspace.py unlock *)"
     ],
     "defaultMode": "acceptEdits",
     "additionalDirectories": []
@@ -150,7 +148,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/scripts-tools/tools/manage_workspace.py\" context"
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/workspace.py\" context"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/toolbox.py\" context"
           }
         ]
       }
@@ -161,7 +163,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/scripts-tools/tools/manage_workspace.py\" guard"
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/workspace.py\" guard"
           }
         ]
       }

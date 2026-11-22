@@ -1,6 +1,6 @@
 ---
 name: claude-config-guide
-description: Answer questions about the user's own Claude Code setup (claude-global-config, the ~/.claude repo) from any project — what it contains and how it works: the scripts-tools commands (claude_setup, claude_tools, check_claude_config, manage_workspace, manage_permission_directories, code_claude, support_tools, hello_world), their parameters and output, the custom skills, global CLAUDE.md rules, permissions (allow/ask/deny), settings.json vs settings.machine.json, hooks, the workspace of project roots and GitHub repos, unlock/lock of other projects, the statusline and installation. Use when the user asks how something of their Claude configuration works, what a command does, why Claude behaves a certain way, or where something is configured.
+description: Answer questions about the user's own Claude Code setup (claude-global-config, the ~/.claude repo) from any project — what it contains and how it works: the scripts-tools commands (claude_setup, claude_tools, check_claude_config, manage_workspace, manage_permission_directories, code_claude, support_tools, hello_world) and the internal utilities Claude and the hooks use (scripts-tools/internal: systems, workspace, toolbox), their parameters and output, the custom skills, the installable systems (~/.claude/systems: docs, tasks and logbook, their options, install, migrations, instances and scripts), global CLAUDE.md rules, permissions (allow/ask/deny), settings.json vs settings.machine.json, hooks, the workspace of project roots and GitHub repos, unlock/lock of other projects, the statusline and installation. Use when the user asks how something of their Claude configuration works, what a command does, why Claude behaves a certain way, or where something is configured.
 ---
 
 # Guide to the user's Claude configuration
@@ -18,12 +18,19 @@ Read only what the question needs. Start from the main README, which documents e
 | One command's usage and parameters | `claude_tools <command>`, then its source in `~/.claude/scripts-tools/tools/<command>.py` |
 | Installing the scripts | `~/.claude/scripts-tools/README.md`, `~/.claude/scripts-tools/install.py` |
 | Shared output styling of the scripts | `~/.claude/scripts-tools/tools/_style.py` |
+| Internal utilities (what Claude, the hooks and the systems run; not in the PATH) | `claude_tools --internal`, then `~/.claude/scripts-tools/internal/<name>.py` |
+| Shared modules of the scripts (paths, workspace, systems, catalog of commands and skills) | `~/.claude/scripts-tools/tools/_*.py` |
 | Rules Claude follows in every session (language, git, working across projects) | `~/.claude/CLAUDE.md` |
 | Rules for maintaining the repo itself | `~/.claude/.claude/CLAUDE.md` |
 | Permissions, hooks, statusline, language, effort | `~/.claude/settings.json` |
 | What belongs to this machine only (base access, extra directories) | `~/.claude/settings.machine.json` (not versioned, may not exist) |
 | Project roots, GitHub user, repo links | `manage_workspace list`, `~/.claude/workspace.machine.json` (not versioned, may not exist) |
 | Custom skills | `~/.claude/skills/<name>/SKILL.md` (ignore `skills/synced/`, it isn't the user's) |
+| What Claude is told each session about the commands, skills and systems | `python3 ~/.claude/scripts-tools/internal/toolbox.py context`, the "Toolbox" rule of `~/.claude/CLAUDE.md` |
+| Installable systems: what exists, manifest, skills, migrations | `~/.claude/systems/README.md`, `~/.claude/systems/<id>/system.json` |
+| What a system does with the notes (create tasks, change statuses, logbook days…) | `~/.claude/systems/<id>/skills/*/SKILL.md`, `~/.claude/systems/<id>/scripts/<id>.py` (`--help`) |
+| Systems installed on this machine and their instances | `python3 ~/.claude/scripts-tools/internal/systems.py status`, `~/.claude/systems.machine.json` (not versioned) |
+| One instance: language, options, data version, rules | `<instance>/.claude/systems/<id>.json`, `<instance>/.claude/CLAUDE.md` |
 | State of the installation on this machine | `check_claude_config --no-fetch` (add `--json` to parse it) |
 | Recent changes | `git -C ~/.claude log --oneline -15`, `git -C ~/.claude status` |
 
@@ -37,7 +44,7 @@ If the docs and the code disagree, the code is the truth. Say so in your answer,
   - `manage_workspace` and `manage_permission_directories` without arguments open interactive menus, and their other subcommands change files.
   - `check_claude_config` runs `git fetch` unless you pass `--no-fetch`.
 
-  To learn what they do, use `claude_tools <command>` or read the source. Safe to run: `claude_tools`, `check_claude_config --no-fetch`, `manage_workspace list`, `manage_workspace projects`, `manage_permission_directories list`.
+  To learn what they do, use `claude_tools <command>` or read the source. Safe to run: `claude_tools`, `claude_tools --internal`, `check_claude_config --no-fetch`, `manage_workspace list`, `manage_workspace projects`, `manage_permission_directories list`, `toolbox.py context`, and `systems.py list` or `systems.py status` (the other `systems.py` subcommands change files).
 - **Don't print secrets.** Never read or quote `~/.claude/.credentials.json`, and don't dump `history.jsonl`, `projects/` or `sessions/` (they're Claude Code's own data, not part of the config).
 
 ## How to answer

@@ -20,6 +20,7 @@ Perfiles:
   hard         Opus, effort high, thinking activado       tareas complejas
 
 Si existe ~/.claude/settings.machine.json, se pasa con --settings.
+Si existe ~/.claude/systems-enabled/ (los plugins de los sistemas instalados), se pasa con --plugin-dir.
 """
 
 import _style as style
@@ -46,6 +47,8 @@ MODES = {
 
 # Ajustes solo de este equipo (no versionados). Claude Code no los carga por su cuenta.
 MACHINE_SETTINGS = os.path.expanduser("~/.claude/settings.machine.json")
+# Un symlink por sistema instalado; Claude Code carga como plugin cada subcarpeta
+SYSTEMS_ENABLED = os.path.expanduser("~/.claude/systems-enabled")
 
 
 def main():
@@ -59,6 +62,8 @@ def main():
     args = list(mode["args"])
     if os.path.exists(MACHINE_SETTINGS):
         args += ["--settings", MACHINE_SETTINGS]
+    if os.path.isdir(SYSTEMS_ENABLED):
+        args += ["--plugin-dir", SYSTEMS_ENABLED]
     os.execvpe(args[0], args, env)
 
 

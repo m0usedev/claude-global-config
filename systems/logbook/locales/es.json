@@ -1,0 +1,37 @@
+{
+  "labels": {
+    "fields": {
+      "date": "fecha",
+      "summary": "resumen",
+      "content": "contenido",
+      "tasks": "tareas",
+      "projects": "proyectos",
+      "closed": "cerrada"
+    },
+    "values": {
+      "day": "bitacora"
+    },
+    "headings": {
+      "day_tasks": "Tasks",
+      "microtasks": "Microtareas",
+      "journal": "Diario",
+      "closing": "Cierre",
+      "definition": "Definición",
+      "execution": "Ejecución"
+    },
+    "folders": {
+      "logbook": "Bitácora",
+      "resources": "recursos"
+    },
+    "names": {
+      "base": "Bitácora"
+    },
+    "texts": {
+      "carried": "pendiente de",
+      "promoted": "Convertida en tarea",
+      "nothing_pending": "Nada pendiente.",
+      "view_days": "Días",
+      "view_open": "Sin cerrar"
+    }
+  }
+}

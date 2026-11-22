@@ -5,6 +5,13 @@
 Unless the message I send you tells you to write to me in English, you should always reply in Spanish.
 Code, identifiers, commit messages and technical terms stay in their original form.
 
+# Toolbox
+
+A SessionStart hook lists what the user's configuration provides: the scripts-tools commands, the custom skills and the installable systems (installed or not). Keep it in mind during the whole session:
+- When one of them fits what the user is doing or about to do by hand, recommend it in one line: what it is and why it helps here. Also remind them of a command when they ask how to do something it already does.
+- If a system that isn't installed would help with the task (for example, documentation or tasks), mention it once and offer to install it.
+- Don't repeat a suggestion the user ignored or declined in the same session, and don't interrupt a task for it: say it at the end of your reply.
+
 # Git
 
 Before running any git command, load and follow the `git-usage-rules` skill.
@@ -17,9 +24,11 @@ The current project is the one Claude was opened in. Work there normally. When t
 
 1. **Its rules win there.** Before working in it, read its `CLAUDE.md`, `.claude/CLAUDE.md` and `.claude/settings.json` if they exist. Claude Code doesn't load them for folders outside the current project. Follow them for anything you do in that project.
 2. **Read-only.** Read, search and analyze it, but don't change it. No edits, new or deleted files, and no commands that modify it (git `add`/`commit`/`checkout`, installs, builds that write files).
-3. **Ask before changing it.** If a change there is needed, explain what and why, and ask the user. Only after they agree, run `manage_workspace unlock <project-path>` (it triggers a permission prompt). From then on, work there as in the current project, still under its own rules. If they refuse, don't change anything there. Instead, give them a summary of the changes you proposed: which files, what changes in each and why, so they can apply them later or ask for them in that project's own session.
+3. **Ask before changing it.** If a change there is needed, explain what and why, and ask the user. Only after they agree, run `python3 ~/.claude/scripts-tools/internal/workspace.py unlock <project-path>` (it triggers a permission prompt). From then on, work there as in the current project, still under its own rules. If they refuse, don't change anything there. Instead, give them a summary of the changes you proposed: which files, what changes in each and why, so they can apply them later or ask for them in that project's own session.
 
 A PreToolUse hook enforces rule 2 for the file tools (Edit, Write, NotebookEdit). Bash is not covered, so follow the rule there yourself.
+
+The instances of installed systems (listed in `~/.claude/systems.machine.json`, for example a documentation vault) are not other projects. Work in them from any project through the system's skills and within its permissions.
 
 ## GitHub
 

@@ -1,0 +1,5 @@
+{
+  "attachmentFolderPath": "./$folder_resources",
+  "newLinkFormat": "shortest",
+  "useMarkdownLinks": false
+}

@@ -1,0 +1,28 @@
+{
+  "id": "docs",
+  "name": "Documentation",
+  "version": "1.0.0",
+  "description": "Documentation vaults (Obsidian notes) that Claude searches, reads and keeps up to date with your approval",
+  "requires": {
+    "obsidian": "recommended",
+    "obsidian_plugins": { "required": [], "optional": [] }
+  },
+  "integrates_with": [],
+  "instance": { "multiple": true, "modes": ["new", "adopt"] },
+  "options": {
+    "language": {
+      "type": "choice", "from": "locales", "default": "en",
+      "description": "Language of the notes Claude writes in this vault"
+    },
+    "structure": {
+      "type": "choice", "options": ["empty", "basic"], "default": "empty", "only_for": "new",
+      "description": "Starting folders of a new vault: none, or Inbox / Areas / Resources / Archive"
+    },
+    "history": {
+      "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
+      "description": "Who keeps the git history of the notes: Claude after each change, the Obsidian Git plugin, or you"
+    }
+  },
+  "permissions": { "read": "allow", "edit": "ask" },
+  "context": "Documentation system installed. Documentation vaults: {instances}. Each vault describes its structure in <vault>/.claude/CLAUDE.md: read it before searching. Reading is free; every edit needs the user's approval. Use the docs:docs skill to find, read, create or update documentation, and docs:index to build or refresh a vault's index."
+}

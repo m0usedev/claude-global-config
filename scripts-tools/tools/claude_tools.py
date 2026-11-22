@@ -19,66 +19,23 @@ Uso:
   claude_tools                  en una terminal, lista para elegir un comando con las flechas (o escribiendo
                                 para filtrar) y ver su ayuda completa; fuera de una terminal, la tabla
   claude_tools --list           tabla con todos los comandos, si están instalados y qué hacen, sin la lista
-  claude_tools <comando>        ayuda completa de un comando (docstring + su --help si usa argparse)
-  claude_tools --json           la misma tabla en JSON
-  claude_tools --check          termina con 1 si algún comando no tiene docstring (lo usa check_claude_config)
+  claude_tools <comando>        ayuda completa de un comando o de una utilidad interna (docstring + su --help)
+  claude_tools --internal       tabla de las utilidades internas: lo que usan Claude, los hooks y las skills
+                                de los sistemas (scripts-tools/internal, no se instalan en el PATH)
+  claude_tools --json           la misma tabla en JSON (con --internal, la de las utilidades internas)
+  claude_tools --check          termina con 1 si algún comando o utilidad interna no tiene docstring
+                                (lo usa check_claude_config)
 """
 
 import argparse
-import ast
 import json
 import re
 import shutil
 import subprocess
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from dataclasses import asdict
 
 import _style as style
-
-TOOLS_DIR = Path(__file__).resolve().parent
-BIN_DIR = Path.home() / ".local" / "bin"
-
-
-@dataclass
-class Tool:
-    """Un comando de scripts-tools, descrito a partir de su archivo."""
-    name: str
-    path: str
-    installed: str      # linked | not linked | conflict
-    summary: str
-    docstring: str
-    uses_argparse: bool
-
-
-def read_docstring(source: str) -> str:
-    """Primer texto literal a nivel de módulo. Los scripts lo ponen después de la cabecera del venv, así que no es una docstring formal."""
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            return node.value.value.strip()
-    return ""
-
-
-def link_status(script: Path) -> str:
-    """Si ~/.local/bin tiene el comando apuntando a este script."""
-    link = BIN_DIR / script.stem
-    if link.is_symlink() and link.resolve() == script.resolve():
-        return "linked"
-    if link.exists() or link.is_symlink():
-        return "conflict"
-    return "not linked"
-
-
-def describe(script: Path) -> Tool:
-    source = script.read_text()
-    docstring = read_docstring(source)
-    # El resumen es la primera frase del primer párrafo
-    paragraph = " ".join(docstring.split("\n\n", 1)[0].split())
-    summary = re.split(r"(?<=[.!?])\s", paragraph, maxsplit=1)[0]
-    return Tool(script.stem, str(script), link_status(script), summary, docstring, "argparse.ArgumentParser(" in source)
-
-
-def collect_tools() -> list[Tool]:
-    return [describe(script) for script in sorted(TOOLS_DIR.glob("[!_]*.py"))]
+from _catalog import INTERNAL, Tool, collect_internal, collect_tools
 
 
 def argparse_help(tool: Tool) -> str:
@@ -87,7 +44,7 @@ def argparse_help(tool: Tool) -> str:
     return result.stdout.strip()
 
 
-INSTALL_STATUS = {"linked": "ok", "not linked": "missing", "conflict": "warning"}
+INSTALL_STATUS = {"linked": "ok", "not linked": "missing", "conflict": "warning", INTERNAL: "info"}
 # Una línea de la docstring como `  manage_workspace list     solo muestra la configuración`: el comando, un hueco y su descripción
 USAGE_LINE = re.compile(r"^(\s+)(\S.*?)(\s{2,})(\S.*)$")
 
@@ -105,6 +62,18 @@ def print_table(tools: list[Tool]) -> None:
     print(style.hint("details of one command: claude_tools <command>"))
     if any(tool.installed == "not linked" for tool in tools):
         print(style.hint("link the missing ones: python3 ~/.claude/scripts-tools/install.py"))
+    print(style.hint("what Claude, the hooks and the systems use: claude_tools --internal"))
+    print()
+
+
+def print_internal_table(tools: list[Tool]) -> None:
+    print(style.title("scripts-tools internal utilities"))
+    print(style.muted("  Used by Claude, the hooks and the skills of the installable systems. They are not installed"))
+    print(style.muted("  in the PATH: Claude runs them by path (python3 ~/.claude/scripts-tools/internal/<name>.py)."))
+    print()
+    rows = [[style.symbol("info"), style.paint(tool.name, "bold"), tool.summary or "(no docstring)"] for tool in tools]
+    print(style.table(rows, gap=2) if rows else style.muted("  none"))
+    print(style.hint("details of one utility: claude_tools <name>"))
     print()
 
 
@@ -177,24 +146,28 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Lista los comandos de scripts-tools y cómo se usan.")
     parser.add_argument("command", nargs="?", help="muestra la ayuda completa de este comando")
     parser.add_argument("--list", action="store_true", help="muestra la tabla aunque estés en una terminal, sin la lista para elegir")
+    parser.add_argument("--internal", action="store_true", help="muestra las utilidades internas en vez de los comandos")
     parser.add_argument("--json", action="store_true", help="muestra la tabla en JSON")
-    parser.add_argument("--check", action="store_true", help="termina con 1 si algún comando no tiene docstring")
+    parser.add_argument("--check", action="store_true", help="termina con 1 si algún comando o utilidad interna no tiene docstring")
     args = parser.parse_args()
 
-    tools = collect_tools()
+    tools, internal = collect_tools(), collect_internal()
     if args.check:
-        undocumented = [tool.name for tool in tools if not tool.docstring]
-        print("Commands without docstring: " + ", ".join(undocumented) if undocumented else "Every command has a docstring")
+        undocumented = [tool.name for tool in tools + internal if not tool.docstring]
+        print("Without docstring: " + ", ".join(undocumented) if undocumented else "Every command and internal utility has a docstring")
         sys.exit(1 if undocumented else 0)
     if args.json:
-        print(json.dumps([asdict(tool) for tool in tools], indent=2, ensure_ascii=False))
+        print(json.dumps([asdict(tool) for tool in (internal if args.internal else tools)], indent=2, ensure_ascii=False))
         return
     if args.command:
-        tool = next((tool for tool in tools if tool.name == args.command), None)
+        tool = next((tool for tool in tools + internal if tool.name == args.command), None)
         if tool is None:
             print(f"Error: unknown command '{args.command}'. Run claude_tools to see them all.", file=sys.stderr)
             sys.exit(1)
         print_detail(tool)
+        return
+    if args.internal:
+        print_internal_table(internal)
         return
     if args.list or not interactive_terminal():
         print_table(tools)

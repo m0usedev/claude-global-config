@@ -1,0 +1,15 @@
+{
+  "description": "Tells Claude where the tasks are, how many are open and which ones belong to the current project",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/systems.py\" context tasks"
+          }
+        ]
+      }
+    ]
+  }
+}

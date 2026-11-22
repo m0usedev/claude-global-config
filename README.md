@@ -8,7 +8,7 @@ Mi configuración global de Claude Code (`~/.claude`), versionada en git.
 - **Tener historial de cambios**: si una modificación en `settings.json` o en el `CLAUDE.md` global empeora el comportamiento, puedo ver qué cambió y revertirlo.
 - **Servir de referencia a otras personas**: las skills, la statusline y los scripts son públicos a propósito, por si a alguien le sirven como punto de partida.
 
-Lo que **no** es: un backup de mi entorno. No incluye credenciales, historial de conversaciones ni nada atado a una máquina concreta. El `.gitignore` ignora todo por defecto y solo deja pasar la configuración reutilizable; aun así, bloquea `.credentials.json`, `settings.local.json`, `settings.machine.json`, `workspace.machine.json`, `.env`, claves (`*.key`, `*.pem`), `plugins/` y el `venv` de `scripts-tools`.
+Lo que **no** es: un backup de mi entorno. No incluye credenciales, historial de conversaciones ni nada atado a una máquina concreta. El `.gitignore` ignora todo por defecto y solo deja pasar la configuración reutilizable; aun así, bloquea `.credentials.json`, `settings.local.json`, `settings.machine.json`, `workspace.machine.json`, `systems.machine.json`, `systems-enabled/`, `.env`, claves (`*.key`, `*.pem`), `plugins/` y el `venv` de `scripts-tools`. Las notas de los sistemas instalables tampoco están aquí: viven en sus propias carpetas, fuera del repo.
 
 ### Qué hay en el repo
 
@@ -19,15 +19,25 @@ Lo que **no** es: un backup de mi entorno. No incluye credenciales, historial de
 ├── settings.json           # permisos, statusline, idioma, effort por modelo (común a todos los equipos)
 ├── settings.machine.json   # NO versionado: acceso y directorios solo de este equipo
 ├── workspace.machine.json  # NO versionado: carpetas de proyectos, usuario de GitHub y repos de este equipo
+├── systems.machine.json    # NO versionado: sistemas instalados en este equipo y dónde está cada instancia
+├── systems-enabled/        # NO versionado: un symlink por sistema activo (se carga con --plugin-dir)
 ├── statusline.sh           # barra de estado bajo el chat
 ├── skills/                 # skills propias (una carpeta por skill con su SKILL.md)
 │   ├── claude-config-guide/
 │   ├── coding-rules/
+│   ├── estimate-task-time/
 │   ├── generate-claude-md-code-project/
 │   ├── git-usage-rules/
-│   └── install-update-claude-config/
-└── scripts-tools/          # comandos de terminal en Python relacionados con Claude
-    ├── tools/              # un script por comando (_style.py: estilos de salida compartidos, no es un comando)
+│   ├── install-update-claude-config/
+│   └── install-update-systems/
+├── systems/                # sistemas instalables: no están activos hasta que se instalan en un equipo
+│   ├── README.md           # qué es un sistema, su manifiesto, instancias y migraciones
+│   ├── docs/               # vaults de documentación
+│   ├── tasks/              # una nota por tarea
+│   └── logbook/            # bitácora: una nota por día
+└── scripts-tools/          # scripts en Python relacionados con Claude
+    ├── tools/              # comandos para ti: se enlazan en ~/.local/bin (_*.py: módulos compartidos, no son comandos)
+    ├── internal/           # utilidades que solo usan Claude, los hooks y los sistemas (no se enlazan)
     ├── install.py          # crea los symlinks en ~/.local/bin
     ├── uninstall.py        # los elimina
     └── requirements.txt
@@ -88,9 +98,9 @@ Si `git checkout` se queja de que algún archivo *would be overwritten*, muével
 
 ### 4. Completar la instalación con Claude (recomendado)
 
-Con el repo ya clonado, abre Claude en `~/.claude` y pídele que instale o actualice la configuración (o usa `/install-update-claude-config`). La skill ejecuta `check_claude_config`, te enseña qué falta y te guía para arreglar cada cosa: dependencias, `venv`, comandos, statusline, acceso base del equipo y alias `claude`. Si prefieres hacerlo a mano, sigue los pasos 5 a 7.
+Con el repo ya clonado, abre Claude en `~/.claude` y pídele que instale o actualice la configuración (o usa `/install-update-claude-config`). La skill ejecuta `check_claude_config`, te enseña qué falta y te guía para arreglar cada cosa: dependencias, `venv`, comandos, statusline, acceso base del equipo y alias `claude`. También te enseña los [sistemas instalables](#-sistemas-instalables) disponibles, por si quieres alguno. Si prefieres hacerlo a mano, sigue los pasos 5 a 7.
 
-Para actualizar en el futuro, pídele lo mismo. La skill hace `git fetch`, te enseña qué commits llegan antes de hacer `git pull` y vuelve a instalar lo que haya cambiado.
+Para actualizar en el futuro, pídele lo mismo. La skill hace `git fetch`, te enseña qué commits llegan antes de hacer `git pull` y vuelve a instalar lo que haya cambiado. Si los sistemas que tienes instalados necesitan aplicar cambios a tus notas, te guía para hacerlo.
 
 ### 5. Instalar `scripts-tools`
 
@@ -124,16 +134,18 @@ chmod +x ~/.claude/statusline.sh
 
 ### 6. Ajustes propios del equipo: `settings.machine.json`
 
-Claude Code **no lee** `~/.claude/settings.local.json`: `settings.local.json` solo existe a nivel de proyecto (`<proyecto>/.claude/settings.local.json`). Por eso, lo que es solo de este equipo (el acceso base y los directorios con permisos propios) va en `~/.claude/settings.machine.json`, que no se versiona. Claude Code tampoco lo carga solo, así que se le pasa con `--settings`:
+Claude Code **no lee** `~/.claude/settings.local.json`: `settings.local.json` solo existe a nivel de proyecto (`<proyecto>/.claude/settings.local.json`). Por eso, lo que es solo de este equipo (el acceso base y los directorios con permisos propios) va en `~/.claude/settings.machine.json`, que no se versiona. Claude Code tampoco lo carga solo, así que se le pasa con `--settings`. Lo mismo pasa con los plugins de los [sistemas instalados](#-sistemas-instalables), que se le pasan con `--plugin-dir`:
 
-- `claude_setup` lo añade automáticamente si el archivo existe.
+- `claude_setup` añade los dos automáticamente si existen.
 - Para `claude` a secas en la terminal, un alias en `~/.zshrc` (o `~/.bashrc`):
 
   ```bash
-  alias claude='claude --settings "$HOME/.claude/settings.machine.json"'
+  alias claude='claude --settings "$HOME/.claude/settings.machine.json" --plugin-dir "$HOME/.claude/systems-enabled"'
   ```
 
-- **La extensión de VS Code no lo carga**: ahí solo se aplica `settings.json`.
+  Si la carpeta `systems-enabled` todavía no existe, Claude Code la ignora sin dar error.
+
+- **La extensión de VS Code no los carga**: ahí solo se aplica `settings.json` y los sistemas no están activos.
 
 Elige el acceso base del equipo:
 
@@ -147,7 +159,7 @@ Opcional: dile a Claude dónde están tus proyectos y cuál es tu GitHub con el 
 ### 7. Comprobar que todo funciona
 
 ```bash
-check_claude_config    # revisa dependencias, repo, venv, comandos, statusline, settings.machine.json, workspace y alias
+check_claude_config    # revisa dependencias, repo, venv, comandos, statusline, settings.machine.json, workspace, alias y sistemas
 claude_tools           # lista los comandos para elegir uno con las flechas y ver su ayuda
 hello_world            # debe imprimir "hello world!"
 claude_setup normal    # arranca Claude; debajo del chat debe verse la statusline
@@ -178,23 +190,24 @@ claude_setup <super-easy|easy|normal|hard>
 | `normal` | Opus | medium | activado | el día a día |
 | `hard` | Opus | high | activado | tareas complejas |
 
-Todos arrancan en **modo plan**: Claude investiga y propone un plan, y no toca nada hasta que lo apruebas. El thinking se apaga con `MAX_THINKING_TOKENS=0`. Si existe `~/.claude/settings.machine.json`, se pasa con `--settings`.
+Todos arrancan en **modo plan**: Claude investiga y propone un plan, y no toca nada hasta que lo apruebas. El thinking se apaga con `MAX_THINKING_TOKENS=0`. Si existe `~/.claude/settings.machine.json`, se pasa con `--settings`, y si existe `~/.claude/systems-enabled/` (los sistemas instalados), con `--plugin-dir`.
 
 Los perfiles se definen solo en `scripts-tools/tools/claude_setup.py`. Si cambias uno, cámbialo ahí.
 
 ## `CLAUDE.md` global
 
-Se carga en todas las sesiones, en cualquier proyecto. Tiene tres bloques:
+Se carga en todas las sesiones, en cualquier proyecto. Tiene cuatro bloques:
 
 - **Idioma**: Claude responde en español salvo que el mensaje pida inglés, y el código, los identificadores, los mensajes de commit y los términos técnicos se quedan en su forma original.
+- **Herramientas** (`Toolbox`): Claude tiene presentes tus comandos, skills y sistemas (los lista el hook `toolbox.py context` al empezar la sesión). Cuando uno encaja con lo que estás haciendo, o con algo que vas a hacer a mano, te lo recomienda o te lo recuerda en una línea al final de su respuesta. Si un sistema que no tienes instalado ayudaría, te lo comenta una vez. No insiste si no le haces caso.
 - **Git**: antes de cualquier comando git, Claude carga y sigue la skill `git-usage-rules`. Va aquí para que se cumpla siempre, sin depender de que Claude decida cargar la skill.
-- **Trabajar entre proyectos**: las reglas para moverse a otro proyecto y para usar GitHub (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)).
+- **Trabajar entre proyectos**: las reglas para moverse a otro proyecto y para usar GitHub (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)). Las instancias de los [sistemas instalados](#-sistemas-instalables) no cuentan como otros proyectos: Claude trabaja en ellas desde cualquier proyecto, con las skills y los permisos de su sistema.
 
 Las reglas de un proyecto concreto van en el `CLAUDE.md` de ese proyecto, no aquí (la skill `generate-claude-md-code-project` lo genera).
 
 ## `.claude/CLAUDE.md`: mantenimiento de este repo
 
-Solo se carga cuando abres Claude dentro de `~/.claude`, así que no afecta a tus otros proyectos. Le pide a Claude que, tras cualquier cambio en el repo, revise si hay que actualizar los README u otra documentación, y fija los idiomas (ver [Idiomas del repo](#idiomas-del-repo)). También le pide que, al añadir o cambiar un script, mantenga al día su docstring, que es la ayuda que muestra `claude_tools`.
+Solo se carga cuando abres Claude dentro de `~/.claude`, así que no afecta a tus otros proyectos. Le pide a Claude que, tras cualquier cambio en el repo, revise si hay que actualizar los README u otra documentación, y fija los idiomas (ver [Idiomas del repo](#idiomas-del-repo)). También le pide que, al añadir o cambiar un script, lo ponga en `tools/` si es un comando para ti o en `internal/` si solo lo usa Claude, y que mantenga al día su docstring, que es la ayuda que muestra `claude_tools`. Al cambiar un sistema de `systems/`, le pide que suba su versión y que añada una migración si el cambio afecta a las notas ya instaladas.
 
 ## `settings.json`
 
@@ -202,8 +215,8 @@ Solo se carga cuando abres Claude dentro de `~/.claude`, así que no afecta a tu
 
 | Tipo | Qué incluye |
 |---|---|
-| **allow** (sin preguntar) | `npm run/test/list/outdated/audit/ci/install`, `python`, `python3`, `python -m venv`, `pip list`, `pip freeze`, `pytest`, `mkdir`, `touch`, `chmod +x`; git de solo lectura (`status`, `diff`, `log`, `show`, `blame`, `grep`, `branch` para listar, `tag -l`, `remote -v`, `stash list`, `fetch`, `ls-remote`, y `fetch`/`rev-list`/`remote -v` con `git -C`…) y `git switch`; `gh repo list/view` y `gh search`; `claude_tools`, `manage_workspace` (`list`, `projects`, `lock`) |
-| **ask** (pregunta antes) | git que cambia lo local (`add`, `commit`, `checkout`, `restore`, `reset`, `rebase`, `merge`, `pull`, `cherry-pick`, `revert`, `rm`, `mv`, `stash push/pop/drop`, borrar o renombrar ramas y tags); instalar o desinstalar paquetes (`npm uninstall`, `npm install -g`, `npx`, `pip install/uninstall`); `sudo`, `curl`, `wget`, `kill`; `manage_workspace unlock` (dar permiso para editar otro proyecto) |
+| **allow** (sin preguntar) | `npm run/test/list/outdated/audit/ci/install`, `python`, `python3`, `python -m venv`, `pip list`, `pip freeze`, `pytest`, `mkdir`, `touch`, `chmod +x`; git de solo lectura (`status`, `diff`, `log`, `show`, `blame`, `grep`, `branch` para listar, `tag -l`, `remote -v`, `stash list`, `fetch`, `ls-remote`, y `fetch`/`rev-list`/`remote -v` con `git -C`…) y `git switch`; `gh repo list/view` y `gh search`; `claude_tools`, `manage_workspace` (`list`, `projects`). Como `python3` está permitido, las utilidades de `scripts-tools/internal` también se ejecutan sin preguntar, salvo `unlock` |
+| **ask** (pregunta antes) | git que cambia lo local (`add`, `commit`, `checkout`, `restore`, `reset`, `rebase`, `merge`, `pull`, `cherry-pick`, `revert`, `rm`, `mv`, `stash push/pop/drop`, borrar o renombrar ramas y tags); instalar o desinstalar paquetes (`npm uninstall`, `npm install -g`, `npx`, `pip install/uninstall`); `sudo`, `curl`, `wget`, `kill`; `internal/workspace.py unlock` (dar permiso para editar otro proyecto) |
 | **deny** (bloqueado) | `git push` y `git clean` (también sin argumentos y con `git -C`), `npm publish`, `rm -rf`; leer o editar secretos: `.env`, `secrets/`, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.npmrc`, `~/.pypirc`, `~/.docker/config.json`, `*.pem`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*` |
 
 Las reglas se evalúan en orden **deny → ask → allow**, y gana la primera que coincida: un `deny` siempre gana a un `allow`. Las listas de los distintos archivos de settings se suman, no se sustituyen.
@@ -235,10 +248,11 @@ Muestra los directorios de `settings.json` (solo lectura) y de `settings.machine
 
 | Evento | Comando | Qué hace |
 |---|---|---|
-| `SessionStart` | `manage_workspace context` | Al empezar cada sesión le pasa a Claude un resumen del workspace: carpetas de proyectos, usuario de GitHub, repos asociados y en qué proyecto está. No imprime nada si no has configurado el workspace. |
-| `PreToolUse` (`Edit`, `Write`, `NotebookEdit`) | `manage_workspace guard` | Bloquea las ediciones en un proyecto distinto del actual que no hayas desbloqueado. Si el propio hook falla, deja pasar la edición y lo avisa. |
+| `SessionStart` | `internal/workspace.py context` | Al empezar cada sesión le pasa a Claude un resumen del workspace: carpetas de proyectos, usuario de GitHub, repos asociados y en qué proyecto está. No imprime nada si no has configurado el workspace. |
+| `SessionStart` | `internal/toolbox.py context` | Le pasa a Claude un resumen de lo que trae la configuración: los comandos de `scripts-tools` con su resumen, las skills propias y los sistemas instalados y disponibles. Sale de las docstrings, los `SKILL.md` y los `system.json`, así que no hay que mantener ninguna lista a mano. Con él Claude te recomienda o recuerda lo que te sirva (ver la regla `Toolbox` del [`CLAUDE.md` global](#claudemd-global)). |
+| `PreToolUse` (`Edit`, `Write`, `NotebookEdit`) | `internal/workspace.py guard` | Bloquea las ediciones en un proyecto distinto del actual que no hayas desbloqueado. No bloquea las instancias de los sistemas instalados: ahí deciden los permisos de cada sistema. Si el propio hook falla, deja pasar la edición y lo avisa. |
 
-Los dos llaman al script por su ruta con `python3` y solo usan la librería estándar, así que funcionan aunque no exista el `venv`.
+Todos llaman al script por su ruta (`~/.claude/scripts-tools/internal/<script>.py`) con `python3` y solo usan la librería estándar, así que funcionan aunque no exista el `venv`. Cada sistema instalado añade además su propio hook `SessionStart`, que le dice a Claude dónde están sus instancias (ver [Sistemas instalables](#-sistemas-instalables)).
 
 ### Otros ajustes
 
@@ -278,11 +292,38 @@ Están en el `CLAUDE.md` global. El proyecto actual es en el que abriste Claude,
 
 1. **Mandan sus reglas**: antes de trabajar en él lee su `CLAUDE.md`, `.claude/CLAUDE.md` y `.claude/settings.json`. Claude Code no los carga solo para carpetas fuera del proyecto actual.
 2. **Solo lectura**: puede leer y analizar, pero no modificar.
-3. **Pregunta antes de cambiarlo**: si llega a la conclusión de que hay que tocar algo, te lo explica y te pide permiso. Si aceptas, ejecuta `manage_workspace unlock <proyecto>` (te sale el aviso de permiso) y a partir de ahí trabaja allí con normalidad durante esa sesión, siempre con las reglas de ese proyecto. Si te niegas, no toca nada y te da un resumen de los cambios que proponía (qué archivos, qué cambia en cada uno y por qué), para que los apliques tú o se los pidas más tarde en una sesión de ese proyecto.
+3. **Pregunta antes de cambiarlo**: si llega a la conclusión de que hay que tocar algo, te lo explica y te pide permiso. Si aceptas, ejecuta `python3 ~/.claude/scripts-tools/internal/workspace.py unlock <proyecto>` (te sale el aviso de permiso) y a partir de ahí trabaja allí con normalidad durante esa sesión, siempre con las reglas de ese proyecto. Si te niegas, no toca nada y te da un resumen de los cambios que proponía (qué archivos, qué cambia en cada uno y por qué), para que los apliques tú o se los pidas más tarde en una sesión de ese proyecto.
 
-La regla 2 la hace cumplir el hook `guard` para las herramientas de archivos. Los comandos de Bash no los controla, así que ahí depende de que Claude siga la regla. Si abres Claude en una carpeta raíz, todo lo que hay dentro cuenta como proyecto actual. `manage_workspace lock <proyecto>` lo vuelve a dejar en solo lectura. Los desbloqueos duran solo esa sesión y se guardan en `~/.claude/workspace-sessions/`.
+La regla 2 la hace cumplir el hook `guard` para las herramientas de archivos. Los comandos de Bash no los controla, así que ahí depende de que Claude siga la regla. Si abres Claude en una carpeta raíz, todo lo que hay dentro cuenta como proyecto actual. `internal/workspace.py lock <proyecto>` lo vuelve a dejar en solo lectura. Los desbloqueos duran solo esa sesión y se guardan en `~/.claude/workspace-sessions/`. Las instancias de los sistemas instalados son la excepción: no son otros proyectos y `guard` no las bloquea.
 
 Con GitHub, Claude puede ver si tu copia local está desactualizada (`git fetch` y comparar con la rama remota), leer la versión remota en vez de la local (`git show origin/<rama>:<archivo>`) o, si el repo no está clonado, consultarlo con `gh` o con un clon temporal en el scratchpad. Nunca hace push.
+
+## 🧩 Sistemas instalables
+
+Funcionalidades opcionales que no se activan al clonar el repo: cada equipo instala las que quiera. Todas son notas de Obsidian (también funcionan como Markdown sin Obsidian), y las crea y las mantiene Claude cuando se lo pides:
+
+| Sistema | Qué hace |
+|---|---|
+| `docs` | Vaults de documentación, uno o varios, nuevos o ya existentes. Claude los lee sin preguntar para buscar contexto. Para crear o cambiar una nota te explica qué va a hacer y te pide permiso, y escribe en el idioma que elegiste al instalar. Cada vault tiene un índice de su estructura en `.claude/CLAUDE.md`. |
+| `tasks` | Una nota por tarea, con su carpeta de recursos y la copia de la tarea remota (Jira u otra). Tiene prioridad, estado y su razón, contactos, proyectos, fechas y relaciones (tarea padre, dependencias y relacionadas). Los cambios de estado se validan contra el flujo que elijas (libre, simple, kanban o uno propio, con su diagrama) y quedan en un historial. "Crea una tarea" pregunta lo que falta. "Vamos con la T-0012" (`/tasks:open`) la carga y la mantiene al día mientras trabajáis: checklist, resumen técnico por áreas (hecho y pendiente), estados y tareas relacionadas. Al empezar una sesión en un proyecto de código, Claude ve sus tareas abiertas. |
+| `logbook` | Una nota por día: lo que hay que hacer hoy, las microtareas que surgen, un diario con hora y el cierre del día, con lo pendiente y su razón. Lo pendiente pasa solo al día siguiente. Enlaza las tareas trabajadas cada día y convierte en tarea una microtarea que crece. "Abre la bitácora de hoy" (`/logbook:today`) y "cierra el día" (`/logbook:close`). |
+
+**Instalar, actualizar o quitar uno**: pídeselo a Claude ("instala el sistema de tareas") o usa `/install-update-systems`. La skill te pregunta lo que necesita (dónde va la carpeta, idioma de las notas, quién lleva el historial, y en tareas las prioridades, los tipos, las áreas y el flujo de estados), con valores por defecto que puedes aceptar sin más. Te enseña el plan y lo aplica cuando le das el OK. Tareas y bitácora conviene instalarlas en la misma carpeta para que se enlacen. Las opciones se pueden cambiar más tarde, salvo el idioma. `check_claude_config` te dice qué sistemas hay, cuáles tienes y si tienen algo pendiente.
+
+**Cómo funciona**: cada sistema tiene dos partes.
+
+- **La lógica** (skills, hooks y plantillas) es un plugin de Claude Code en `~/.claude/systems/<id>`. Se carga directamente desde el repo, así que se actualiza sola con cada `git pull`.
+- **La instancia** son tus notas, en la carpeta que elijas fuera de `~/.claude`. Guarda su idioma, sus opciones y la versión de sus datos. Si una versión nueva del sistema cambia algo que afecta a las notas (una plantilla, un campo, la estructura), trae una migración, y la skill te guía para aplicarla.
+
+Más detalles:
+
+- **Dónde se activa**: los plugins se cargan con `--plugin-dir ~/.claude/systems-enabled`, que pasan `claude_setup` y el alias `claude` (paso 6 de la instalación). En la extensión de VS Code no están activos.
+- **Permisos**: cada sistema declara los suyos, y se escriben en `settings.machine.json` para la carpeta de la instancia. En `docs`, leer no pregunta y editar sí. En `tasks` y `logbook`, ninguna de las dos cosas pregunta, porque Claude las actualiza mientras trabajáis. El hook `guard` no trata las instancias como otros proyectos, así que Claude puede trabajar en ellas desde cualquier sesión.
+- **Historial**: al instalar eliges quién lleva el git de las notas.
+  - `claude-commits`: Claude hace un commit local tras cada cambio y nunca hace push.
+  - `obsidian-git`: lo hace el plugin Obsidian Git.
+  - `manual`: lo llevas tú.
+- **Formato de un sistema** (manifiesto, instancias, migraciones) y cómo crear uno nuevo: [`systems/README.md`](systems/README.md).
 
 ## Statusline
 
@@ -311,9 +352,11 @@ Claude las carga por su cuenta cuando la tarea encaja con su descripción. Tambi
 |---|---|
 | `/claude-config-guide` | Para preguntar sobre esta configuración desde cualquier proyecto: qué hace un comando de `scripts-tools` y con qué parámetros, por qué Claude se comporta de cierta forma, dónde se configura algo o qué falta en el equipo. Le indica a Claude dónde mirar en cada caso (el README, `claude_tools`, el código del script, `settings.json`, las skills, `check_claude_config --no-fetch`…) y le prohíbe ejecutar comandos con efectos (abrir menús, arrancar Claude, abrir el navegador) solo para averiguarlo. `~/.claude` lo trata como otro proyecto, en solo lectura: si la respuesta implica un cambio, te propone hacerlo en una sesión abierta en `~/.claude`. |
 | `/coding-rules` | Mi forma de programar: nombres en inglés (en código legado en español se respeta el nombre original: `calcularNominaWithRetry`), una responsabilidad por función, una función orquestadora que controla la secuencia en vez de encadenar llamadas, errores que se lanzan y decide el orquestador (no `null` como señal de fallo), comentarios por función, tipado, y cuándo y cómo crear clases y elegir su visibilidad. |
+| `/estimate-task-time` | Calcula cuánto puedes tardar en una tarea que hagas con Claude, a partir de lo que le cuentes, de una nota de tarea (ruta o URL `obsidian://`) o de las dos cosas. Si ya has hecho un análisis mínimo de la tarea, pesa más que la descripción. Mira el código del proyecto para dimensionar el trabajo y, si los tienes instalados, los sistemas de tareas, bitácora y documentación (tareas relacionadas, lo que tienes en curso, cuánto tardaste en cosas parecidas). Estima por fases: tu análisis previo, la implementación (lo que más acorta trabajar con Claude, sin pasarse), las pruebas y el cierre, y suma un margen cómodo según la incertidumbre. Te da la cifra con margen, el desglose y un resumen de por qué. No modifica nada. |
 | `/generate-claude-md-code-project` | Analiza un repo sin modificarlo y genera o actualiza su `CLAUDE.md` con una plantilla fija (stack con versiones, estructura, dónde va el código nuevo, comandos, convenciones, tests, qué no tocar). Pregunta lo que no puede verificar antes de escribir. |
-| `/git-usage-rules` | Cómo usa Claude git según el nivel de permiso. Los comandos en `allow` los ejecuta directamente. Antes de uno en `ask` explica qué comando es, por qué lo necesita, qué va a cambiar y si se puede deshacer. Con uno en `deny` no lo intenta ni busca rodeos: te explica qué haría falta y por qué está bloqueado, y te da el comando para ejecutarlo tú con `! <comando>`. |
-| `/install-update-claude-config` | Instala, completa o actualiza esta configuración en el equipo. Ejecuta `check_claude_config`, te enseña qué falta o qué hay nuevo en `origin` y te guía para arreglar cada punto (dependencias, `git pull`, `venv`, comandos, statusline, acceso base y alias). |
+| `/git-usage-rules` | Cómo usa Claude git según el nivel de permiso. Los comandos en `allow` los ejecuta directamente. Antes de uno en `ask` explica qué comando es, por qué lo necesita, qué va a cambiar y si se puede deshacer. Con uno en `deny` no lo intenta ni busca rodeos: te explica qué haría falta y por qué está bloqueado, y te da el comando para ejecutarlo tú con `! <comando>`. Única excepción: en las instancias de sistemas en las que elegiste que Claude lleve el historial (`claude-commits`), guarda cada cambio con un commit local sin preguntar, siempre con `systems.py snapshot` y nunca con push. |
+| `/install-update-claude-config` | Instala, completa o actualiza esta configuración en el equipo. Ejecuta `check_claude_config`, te enseña qué falta o qué hay nuevo en `origin` y te guía para arreglar cada punto (dependencias, `git pull`, `venv`, comandos, statusline, acceso base, alias y sistemas). Si el `git pull` trae cambios en sistemas que tienes instalados, sigue con `install-update-systems`. |
+| `/install-update-systems` | Instala, actualiza, repara o quita los [sistemas instalables](#-sistemas-instalables). Te pregunta dónde va la instancia (carpeta nueva, una existente o el vault de otro sistema) y cada opción del sistema con su valor por defecto, y te enseña el plan antes de aplicarlo. Al actualizar, te explica cada migración, guarda un punto de vuelta atrás y la aplica cuando le das el OK. Nunca borra notas. |
 
 Para añadir una skill: crea `skills/<nombre>/SKILL.md` con un frontmatter `name` y `description`. La descripción es lo que Claude usa para decidir cuándo cargarla, así que tiene que decir claramente cuándo aplica.
 
@@ -322,17 +365,29 @@ Para añadir una skill: crea `skills/<nombre>/SKILL.md` con un frontmatter `name
 | Comando | Qué hace |
 |---|---|
 | `claude_setup <modo>` | Arranca Claude con un perfil (ver arriba). |
-| `claude_tools` | Lista los comandos de `scripts-tools`: si están instalados, qué hacen y cómo se usan. En una terminal abre una lista para elegir uno con las flechas (o escribiendo para filtrar) y ver su ayuda completa, y vuelve a la lista hasta elegir `Exit`. Fuera de una terminal (por ejemplo cuando lo ejecuta Claude) o con `--list`, imprime la tabla. `claude_tools <comando>` muestra directamente la ayuda completa (su docstring y, si usa argparse, su `--help`). `--json` para la salida en JSON y `--check` para comprobar que todos tienen docstring. Lee los scripts sin ejecutarlos. No depende de la shell. |
-| `check_claude_config` | Revisa la instalación sin cambiar nada: dependencias del sistema (`code` y `gh` opcionales), estado del repo y commits nuevos en `origin` (hace `git fetch`; `--no-fetch` para evitarlo), `venv` y `requirements`, comandos enlazados y documentados, `PATH`, statusline, `settings.machine.json`, workspace y alias `claude`. Por cada fallo indica cómo arreglarlo. `--json` saca el resultado para la skill. Termina con código 1 si falta algo. Solo usa la librería estándar, así que funciona aunque no exista el `venv`. |
+| `claude_tools` | Lista los comandos de `scripts-tools`: si están instalados, qué hacen y cómo se usan. En una terminal abre una lista para elegir uno con las flechas (o escribiendo para filtrar) y ver su ayuda completa, y vuelve a la lista hasta elegir `Exit`. Fuera de una terminal (por ejemplo cuando lo ejecuta Claude) o con `--list`, imprime la tabla. `claude_tools <comando>` muestra directamente la ayuda completa (su docstring y, si usa argparse, su `--help`), también de una utilidad interna. `--internal` lista las [utilidades internas](#utilidades-internas-scripts-toolsinternal). `--json` para la salida en JSON y `--check` para comprobar que todos tienen docstring. Lee los scripts sin ejecutarlos. No depende de la shell. |
+| `check_claude_config` | Revisa la instalación sin cambiar nada: dependencias del sistema (`code` y `gh` opcionales), estado del repo y commits nuevos en `origin` (hace `git fetch`; `--no-fetch` para evitarlo), `venv` y `requirements`, comandos enlazados y documentados, `PATH`, statusline, `settings.machine.json`, workspace, alias `claude` y sistemas (cuáles hay, cuáles tienes instalados, si su plugin está activo y si sus notas tienen migraciones pendientes). Por cada fallo indica cómo arreglarlo. `--json` saca el resultado para la skill. Termina con código 1 si falta algo. Solo usa la librería estándar, así que funciona aunque no exista el `venv`. |
 | `manage_permission_directories` | Muestra los directorios por nivel de permiso y permite añadirlos, editarlos y eliminarlos en `settings.machine.json`. `list` solo los muestra; `set-base-access full\|project` fija el acceso base del equipo. |
-| `manage_workspace` | Menú guiado para ver y editar las carpetas de proyectos, tu usuario de GitHub y los repos asociados. También lista los proyectos con su estado respecto al remoto (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)). `unlock`/`lock` dan o quitan permiso a Claude para editar otro proyecto; `context` y `guard` los usan los hooks. |
+| `manage_workspace` | Menú guiado para ver y editar las carpetas de proyectos, tu usuario de GitHub y los repos asociados. También lista los proyectos con su estado respecto al remoto (ver [Proyectos y GitHub](#proyectos-y-github-manage_workspace)). Los hooks y el desbloqueo de otros proyectos están en `internal/workspace.py`. |
 | `code_claude` | Abre `~/.claude` en VS Code. Necesita la CLI `code`. |
 | `support_tools` | Abre en el navegador el corrector de inglés y Google Translate. Usa `xdg-open` en Linux y `cmd.exe` en WSL (lo detecta solo). |
 | `hello_world` | Prueba de que la instalación funciona. |
 
+### Utilidades internas: `scripts-tools/internal`
+
+Son los scripts que solo usan Claude, los hooks y las skills de los sistemas. No se enlazan en `~/.local/bin`: Claude los llama por su ruta (`python3 ~/.claude/scripts-tools/internal/<nombre>.py`). Puedes ver su ayuda con `claude_tools --internal` y `claude_tools <nombre>`.
+
+| Utilidad | Qué hace |
+|---|---|
+| `workspace.py` | Los hooks del workspace (`context` al empezar la sesión, `guard` antes de cada edición) y `unlock`/`lock`, que dan o quitan a Claude permiso para editar otro proyecto durante la sesión. `unlock` siempre te pide permiso. |
+| `toolbox.py` | `context`: el hook que le pasa a Claude al empezar la sesión la lista de comandos, skills propias y sistemas, para que te los recomiende cuando encajen. |
+| `systems.py` | Instala, actualiza y desinstala los sistemas: `list`, `status`, `install` y `uninstall` (con `--dry-run`), `enable`, `migrate`, `mark-migrated`, `snapshot` (el commit local de una instancia) y `context` (el hook de cada sistema). Lo usa la skill `install-update-systems`. |
+
 ### Añadir un comando nuevo
 
-1. Crea `scripts-tools/tools/<nombre>.py` con el mismo encabezado que los demás: el shebang y el bloque que relanza el script con el Python del `venv`. Justo después, una docstring en español con un resumen de una frase y un bloque `Uso:` con sus parámetros: es la ayuda que muestra `claude_tools`. Los comentarios del script también van en español.
+Primero decide dónde va. Si lo vas a ejecutar tú en una terminal, es un comando y va en `tools/`. Si solo lo usan Claude, un hook o una skill, es una utilidad interna y va en `internal/`. Las utilidades internas no se enlazan, solo usan la librería estándar y cargan los módulos compartidos añadiendo `tools/` a `sys.path`. Si un script mezcla las dos cosas, la lógica común va en un módulo `tools/_<tema>.py`.
+
+1. Crea `scripts-tools/tools/<nombre>.py` (o `internal/<nombre>.py`) con el mismo encabezado que los demás: el shebang y el bloque que relanza el script con el Python del `venv`. Justo después, una docstring en español con un resumen de una frase y un bloque `Uso:` con sus parámetros: es la ayuda que muestra `claude_tools`. Los comentarios del script también van en español.
 2. Para lo que imprime, usa `_style` (`import _style as style`): títulos, secciones, símbolos de estado, tablas alineadas, mensajes de éxito y de error. Así todos los comandos se ven igual. Si una línea no cabe en la terminal, continúa en la siguiente alineada con su columna (las rutas se parten por las `/`), así que nunca se corta contenido. Los colores se apagan solos cuando la salida no va a una terminal (tuberías, `--json`, hooks) o si defines `NO_COLOR`; con `FORCE_COLOR` se fuerzan. Los archivos que empiezan por `_` no se instalan como comandos.
 3. Si necesita librerías nuevas, instálalas con el `venv` activado y actualiza la lista: `pip freeze > requirements.txt`.
 4. Vuelve a ejecutar `python3 ~/.claude/scripts-tools/install.py`. El comando queda disponible como `<nombre>`, sin `.py`.

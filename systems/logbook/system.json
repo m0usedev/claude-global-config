@@ -1,0 +1,32 @@
+{
+  "id": "logbook",
+  "name": "Logbook",
+  "version": "1.0.0",
+  "description": "A note per day: what to do today, small tasks that come up, a journal written by you and Claude, and the closing of the day with what is left and why",
+  "requires": {
+    "obsidian": "recommended",
+    "obsidian_plugins": { "required": [], "optional": [] }
+  },
+  "integrates_with": ["tasks"],
+  "instance": { "multiple": false, "modes": ["new", "adopt"] },
+  "options": {
+    "language": {
+      "type": "choice", "from": "locales", "default": "en",
+      "description": "Language of the notes: field names, section titles and folder names"
+    },
+    "history": {
+      "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
+      "description": "Who keeps the git history of the notes: Claude after each change, the Obsidian Git plugin, or you"
+    }
+  },
+  "permissions": { "read": "allow", "edit": "allow" },
+  "scaffold": {
+    "folders": ["$folder_logbook"],
+    "files": [
+      { "template": "obsidian-app.json", "to": ".obsidian/app.json", "when": "new_vault" }
+    ]
+  },
+  "post_install": ["scripts/logbook.py render --path {path}"],
+  "context_command": "scripts/logbook.py context",
+  "context": "Logbook system installed: {instances}. One note per day; the instance's .claude/CLAUDE.md describes it. Use the logbook:today skill to open or create today's note (it carries over what was left pending) and to add tasks, small tasks and journal entries, and logbook:close at the end of the day."
+}

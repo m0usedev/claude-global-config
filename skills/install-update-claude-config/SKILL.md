@@ -1,6 +1,6 @@
 ---
 name: install-update-claude-config
-description: Install, complete or update claude-global-config (the ~/.claude repo) on this machine — checks system dependencies, repo updates from origin, the scripts-tools venv and commands, statusline, machine settings, project roots (workspace) and the claude alias, then guides the user through each fix. Use when asked to install, set up, update, check, repair or upgrade the Claude configuration, or after cloning ~/.claude on a new machine.
+description: Install, complete or update claude-global-config (the ~/.claude repo) on this machine — checks system dependencies, repo updates from origin, the scripts-tools venv and commands, statusline, machine settings, project roots (workspace), the claude alias and the installed systems, then guides the user through each fix. Use when asked to install, set up, update, check, repair or upgrade the Claude configuration, or after cloning ~/.claude on a new machine.
 ---
 
 # Install or update claude-global-config
@@ -29,6 +29,7 @@ Go through the failing checks in this order, because later steps depend on earli
    - Updates available: show what's coming before pulling: `git log --oneline HEAD..@{u}` and `git diff --stat HEAD..@{u}`. Summarize the changes in plain words.
    - Local changes plus updates: ask the user whether to commit, stash or keep them before `git pull`. Never discard them.
    - After pulling, run the checker again: new scripts, requirements or settings may now be missing.
+   - If the pull changed `systems/` (`git diff --stat ORIG_HEAD..HEAD -- systems/`), installed systems may need migrations. Their logic already updated with the pull. Handle the `systems` group in step 10.
 3. **venv and requirements**. Run the `fix` command from the checker (create the venv and/or `pip install -r requirements.txt`).
 4. **Commands not linked or broken links**. Run `python3 ~/.claude/scripts-tools/install.py`. For broken links, the user removes them (`rm` of a symlink in `~/.local/bin`).
 5. **PATH**. Propose the `export PATH=...` line for the user's shell rc file and add it after they approve.
@@ -38,11 +39,19 @@ Go through the failing checks in this order, because later steps depend on earli
    - **Only where Claude is opened**: access outside the project asks first.
 
    Then run `python3 ~/.claude/scripts-tools/tools/manage_permission_directories.py set-base-access <full|project>`. Tell them that later they can add directories at any level (allow, ask, deny) with the `manage_permission_directories` command.
-8. **claude alias**. Claude Code doesn't load `settings.machine.json` by itself. Propose adding the alias line from the checker's `fix` to the shell rc file. Explain that `claude_setup` already passes the file, that the alias covers plain `claude` in the terminal, and that the VS Code extension won't load it. The alias needs a new terminal (or `source ~/.zshrc`).
+8. **claude alias**. Claude Code doesn't load `settings.machine.json` or the plugins of the installed systems (`~/.claude/systems-enabled`) by itself. Propose adding the alias line from the checker's `fix` to the shell rc file. If the alias exists but is `outdated`, replace that line with it. Explain:
+   - `claude_setup` already passes both.
+   - The alias covers plain `claude` in the terminal.
+   - The VS Code extension won't load them.
+   - The alias needs a new terminal (or `source ~/.zshrc`).
 
 9. **Workspace (optional)**. If the `workspace` check warns that no roots are configured, offer two ways:
    - Recommended: the user runs `manage_workspace` in their own terminal. It opens a guided menu that shows the current configuration and lets them add, edit and remove root folders, the GitHub user and repo links. It needs a real terminal, so it doesn't work through `! <command>`.
    - Or they tell you the folders and their GitHub user, and you run `manage_workspace add-root <path> [--description TEXT]` for each folder and `manage_workspace set-github <user>`. Use `manage_workspace link <path> <owner/repo>` for projects whose repo isn't their `origin`. If they don't want it, skip it: it's only a warning. `gh` is optional too. Without it Claude can still compare against GitHub through `git fetch`.
+10. **Systems (optional)**. Follow the `install-update-systems` skill for this group:
+    - `outdated` instances: apply their migrations.
+    - `missing` plugin or instance: repair it.
+    - `info` (available, not installed): mention that the system exists and what it does (`python3 ~/.claude/scripts-tools/internal/systems.py list`). Install it only if the user wants it. Systems are optional, so skipping them is fine.
 
 ## 3. Verify
 

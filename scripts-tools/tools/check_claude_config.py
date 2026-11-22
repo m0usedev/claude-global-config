@@ -12,6 +12,8 @@ Comprueba que este equipo tiene todo lo que necesita claude-global-config y si e
 
 Solo lee: dice qué falta y cómo arreglarlo, pero no arregla nada.
 Solo usa la librería estándar, así que funciona aunque todavía no exista el venv.
+También muestra los sistemas instalables (~/.claude/systems): cuáles hay, cuáles están instalados en este equipo
+y si sus instancias tienen actualizaciones pendientes.
 
 Uso:
   check_claude_config               informe agrupado por áreas, con la solución bajo cada fallo
@@ -37,7 +39,11 @@ VENV_PYTHON = SCRIPTS_DIR / "venv" / "bin" / "python3"
 BIN_DIR = Path.home() / ".local" / "bin"
 MACHINE_SETTINGS = CLAUDE_DIR / "settings.machine.json"
 WORKSPACE_FILE = CLAUDE_DIR / "workspace.machine.json"
-ALIAS_LINE = "alias claude='claude --settings \"$HOME/.claude/settings.machine.json\"'"
+ALIAS_LINE = ("alias claude='claude --settings \"$HOME/.claude/settings.machine.json\" "
+              "--plugin-dir \"$HOME/.claude/systems-enabled\"'")
+# Lo que tiene que cargar el alias: los ajustes del equipo y los plugins de los sistemas instalados
+ALIAS_PARTS = ("settings.machine.json", "systems-enabled")
+UPDATE_SYSTEMS = "ask Claude to update the installed systems (skill install-update-systems)"
 
 REQUIRED_COMMANDS = {
     "git": "sudo apt install git",
@@ -169,13 +175,13 @@ def check_symlinks() -> list[CheckResult]:
 
 def check_tool_docs() -> CheckResult:
     """Todos los scripts tienen docstring, porque es la ayuda que muestra claude_tools."""
-    from claude_tools import collect_tools
+    from claude_tools import collect_internal, collect_tools
 
-    undocumented = [tool.name for tool in collect_tools() if not tool.docstring]
+    undocumented = [tool.name for tool in collect_tools() + collect_internal() if not tool.docstring]
     if undocumented:
         return CheckResult("commands", "docstrings", "warning", "no docstring: " + ", ".join(undocumented),
                            "add a Spanish docstring with a summary and Uso: (see .claude/CLAUDE.md)")
-    return CheckResult("commands", "docstrings", "ok", "every command documented (claude_tools)")
+    return CheckResult("commands", "docstrings", "ok", "every command and internal utility documented (claude_tools)")
 
 
 def check_path() -> CheckResult:
@@ -229,9 +235,57 @@ def check_alias() -> CheckResult:
     """El archivo rc de la shell define el alias `claude` que carga settings.machine.json."""
     shell_rc = Path.home() / (".zshrc" if os.environ.get("SHELL", "").endswith("zsh") else ".bashrc")
     content = shell_rc.read_text() if shell_rc.exists() else ""
-    if "settings.machine.json" in content and "alias claude=" in content:
+    alias = next((line for line in content.splitlines() if line.strip().startswith("alias claude=")), "")
+    if alias and all(part in alias for part in ALIAS_PARTS):
         return CheckResult("claude", "claude alias", "ok", f"defined in {shell_rc}")
+    if alias:
+        return CheckResult("claude", "claude alias", "outdated", f"in {shell_rc} it doesn't load " + " and ".join(
+            part for part in ALIAS_PARTS if part not in alias), f"replace it in {shell_rc} with: {ALIAS_LINE}")
     return CheckResult("claude", "claude alias", "missing", f"not defined in {shell_rc}", f"add to {shell_rc}: {ALIAS_LINE}")
+
+
+def check_system(manifest, registry) -> list[CheckResult]:
+    """Un sistema del catálogo: si está instalado, si su plugin está activo y si cada instancia está al día."""
+    import _systems
+
+    instances = registry.instances(manifest.id)
+    if not instances:
+        return [CheckResult("systems", manifest.id, "info", f"v{manifest.version} available, not installed (optional)",
+                            "to install it, ask Claude (skill install-update-systems)")]
+    results = []
+    if not _systems.plugin_enabled(manifest):
+        results.append(CheckResult("systems", f"{manifest.id} plugin", "missing", "installed but its plugin is not enabled",
+                                   f"python3 {SCRIPTS_DIR / 'internal' / 'systems.py'} enable {manifest.id}"))
+    for registered in instances:
+        state = _systems.instance_state(manifest, registered)
+        name = f"{manifest.id} {state.path}"
+        if not state.exists:
+            results.append(CheckResult("systems", name, "missing", "instance folder not found",
+                                       "ask Claude to repair it (moved: install it again at the new path; removed: uninstall it)"))
+        elif state.config is None:
+            results.append(CheckResult("systems", name, "missing", "the folder has no instance config", UPDATE_SYSTEMS))
+        elif not state.up_to_date:
+            detail = f"v{state.version} → v{state.available_version} ({len(state.pending)} migrations pending)"
+            results.append(CheckResult("systems", name, "outdated", detail, UPDATE_SYSTEMS))
+        else:
+            results.append(CheckResult("systems", name, "ok", f"v{state.version}, notes in {state.config.get('language')}"))
+    return results
+
+
+def check_systems() -> list[CheckResult]:
+    """Los sistemas instalables del catálogo y sus instancias en este equipo. Instalar uno es opcional."""
+    import _systems
+
+    try:
+        manifests = _systems.available_systems()
+        registry = _systems.Registry()
+        results = [result for manifest in manifests.values() for result in check_system(manifest, registry)]
+    except _systems.SystemsError as error:
+        return [CheckResult("systems", "systems", "missing", str(error), "fix the file named in the error")]
+    if any(registry.instances(system_id) for system_id in manifests) and not _systems.obsidian_installed():
+        results.append(CheckResult("systems", "obsidian", "warning", "not found: it is the app to read and edit the notes",
+                                   "install it from https://obsidian.md (the systems work without it)"))
+    return results or [CheckResult("systems", "systems", "info", f"no systems in {_systems.SYSTEMS_DIR}")]
 
 
 def collect_results(fetch: bool) -> list[CheckResult]:
@@ -248,6 +302,7 @@ def collect_results(fetch: bool) -> list[CheckResult]:
         check_machine_settings(),
         check_workspace(),
         check_alias(),
+        *check_systems(),
     ]
 
 

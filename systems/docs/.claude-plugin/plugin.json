@@ -1,0 +1,4 @@
+{
+  "name": "docs",
+  "description": "Documentation vaults that Claude can search, read and keep up to date. Installable system of claude-global-config."
+}

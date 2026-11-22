@@ -30,6 +30,11 @@ Para ver qué comandos hay, cuáles están instalados y cómo se usa cada uno, e
 
 Los comandos disponibles y lo que hace cada uno también están en el [README principal](../README.md#scripts-tools-comandos-de-terminal).
 
+Hay dos carpetas de scripts:
+
+- `tools/`: los comandos para ti, los que enlaza `install.py`. Los archivos que empiezan por `_` son módulos compartidos y no se enlazan.
+- `internal/`: utilidades que solo usan Claude, los hooks y las skills de los sistemas instalables. No se enlazan en el PATH: Claude las llama por su ruta. `claude_tools --internal` te enseña cuáles son y qué hace cada una.
+
 ## Desinstalar
 
 Para quitar los enlaces simbolicos creados por `install.py`:

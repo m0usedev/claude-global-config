@@ -17,6 +17,7 @@
 !hooks/**
 !plugins/config.json
 !scripts-tools/**
+!systems/**
 !statusline.sh
 
 # Y aun así, bloquear lo peligroso dentro de lo permitido
@@ -25,6 +26,8 @@ settings.local.json
 settings.machine.json
 workspace.machine.json
 workspace-sessions/
+systems.machine.json
+systems-enabled/
 **/.env
 **/*.key
 **/*.pem

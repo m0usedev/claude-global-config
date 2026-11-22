@@ -25,173 +25,24 @@ Sin el menú (para scripts, y para Claude, que no puede manejar el menú):
   manage_workspace set-github <usuario>             tu usuario de GitHub (para buscar tus repos)
   manage_workspace link <ruta> <owner/repo>         asocia un proyecto (o una carpeta raíz entera) a un repo de GitHub
   manage_workspace unlink <ruta>
-  manage_workspace unlock <ruta-del-proyecto>       deja a Claude editar otro proyecto en esta sesión (pide permiso)
-  manage_workspace lock <ruta-del-proyecto>         lo vuelve a dejar en solo lectura
 
-Lo usan los hooks de Claude Code (configurados en settings.json):
-  manage_workspace context                          SessionStart: pasa al contexto el resumen del workspace
-  manage_workspace guard                            PreToolUse: bloquea ediciones en un proyecto distinto del actual
-
-Solo usa la librería estándar, así que los hooks funcionan aunque todavía no exista el venv.
+Lo que solo usa Claude (los hooks y el desbloqueo de otros proyectos) está en scripts-tools/internal/workspace.py.
+Ver: claude_tools --internal
 """
 
 import argparse
-import json
+import os
 import subprocess
-import time
-from dataclasses import dataclass
+import sys
 from pathlib import Path
 
 import _style as style
+from _paths import is_within, resolve, to_stored_path
+from _workspace import CLAUDE_DIR, Root, Workspace, WorkspaceError
 
-CLAUDE_DIR = Path.home() / ".claude"
-WORKSPACE_FILE = CLAUDE_DIR / "workspace.machine.json"
-SESSIONS_DIR = CLAUDE_DIR / "workspace-sessions"
-SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600
-PROJECT_MARKERS = (".git", ".claude")
-EDIT_TOOLS = {"Edit", "MultiEdit", "Write", "NotebookEdit"}
 # Carpetas que nunca son un proyecto en sí y que son costosas de recorrer
 SKIPPED_DIRS = {"node_modules", "venv", ".venv", "__pycache__", "dist", "build", "target", ".cache"}
 SCAN_MAX_DEPTH = 4
-
-
-class WorkspaceError(Exception):
-    """El archivo del workspace no se puede leer o un comando ha recibido datos no válidos."""
-
-
-@dataclass
-class Root:
-    """Una carpeta que contiene proyectos, organizados de cualquier forma."""
-    path: str           # tal como se guarda: `~/x` o absoluta
-    description: str = ""
-
-    def resolved(self) -> Path:
-        return resolve(self.path)
-
-
-# --- Rutas --------------------------------------------------------------------
-
-def resolve(path: str | Path) -> Path:
-    """Versión absoluta y sin symlinks de una ruta escrita por el usuario o guardada en el archivo."""
-    return Path(os.path.realpath(os.path.expanduser(str(path))))
-
-
-def to_stored_path(path: str | Path) -> str:
-    """Las rutas dentro del home se guardan como `~/x` para que el archivo sirva igual para cualquier usuario."""
-    absolute = resolve(path)
-    home = Path.home()
-    if absolute == home:
-        return "~"
-    if absolute.is_relative_to(home):
-        return f"~/{absolute.relative_to(home)}"
-    return str(absolute)
-
-
-def is_within(path: Path, parent: Path) -> bool:
-    return path == parent or path.is_relative_to(parent)
-
-
-# --- Archivo del workspace -----------------------------------------------------
-
-class Workspace:
-    """Las carpetas raíz, el usuario de GitHub y los repos asociados guardados en workspace.machine.json."""
-
-    def __init__(self, path: Path = WORKSPACE_FILE):
-        self.path = path
-        data = self._load()
-        self.github_user: str = data.get("github_user", "")
-        self.roots: list[Root] = [Root(**root) for root in data.get("roots", [])]
-        self.repos: dict[str, str] = data.get("repos", {})
-
-    def _load(self) -> dict:
-        """Si el archivo no existe, el workspace está vacío."""
-        if not self.path.exists():
-            return {}
-        try:
-            return json.loads(self.path.read_text())
-        except json.JSONDecodeError as error:
-            raise WorkspaceError(f"{self.path} is not valid JSON: {error}") from error
-
-    def is_configured(self) -> bool:
-        return bool(self.roots or self.github_user or self.repos)
-
-    def save(self) -> None:
-        data = {
-            "github_user": self.github_user,
-            "roots": [{"path": root.path, "description": root.description} for root in self.roots],
-            "repos": self.repos,
-        }
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-
-    def find_root(self, path: Path) -> Root | None:
-        """La carpeta raíz más profunda que contiene `path`, o None si está fuera de todas."""
-        containing = [root for root in self.roots if is_within(path, root.resolved())]
-        return max(containing, key=lambda root: len(root.resolved().parts), default=None)
-
-    def linked_repo(self, project: Path) -> str:
-        """Repo asociado al propio proyecto o, si no hay, a la carpeta padre asociada más cercana (por ejemplo su raíz)."""
-        links = {resolve(path): repo for path, repo in self.repos.items()}
-        for candidate in (project, *project.parents):
-            if candidate in links:
-                return links[candidate]
-        return ""
-
-
-def project_of(path: Path, workspace: Workspace) -> Path | None:
-    """
-    Proyecto al que pertenece una ruta, o None si está fuera de todas las carpetas raíz.
-    Subiendo desde la ruta, el proyecto es la primera carpeta con una marca de proyecto (.git o .claude)
-    o con un repo asociado. Si no hay ninguna antes de llegar a la raíz, el proyecto es la carpeta de primer
-    nivel de la raíz que contiene la ruta (o la propia raíz para los archivos que están directamente en ella).
-    """
-    root = workspace.find_root(path)
-    if root is None:
-        return None
-    root_path = root.resolved()
-    linked = {resolve(linked_path) for linked_path in workspace.repos}
-
-    start = path if path.is_dir() else path.parent
-    for candidate in (start, *start.parents):
-        if candidate == root_path or not candidate.is_relative_to(root_path):
-            break
-        if candidate in linked or any((candidate / marker).exists() for marker in PROJECT_MARKERS):
-            return candidate
-
-    relative = path.relative_to(root_path)
-    if len(relative.parts) <= 1 and not path.is_dir():
-        return root_path
-    return root_path / relative.parts[0] if relative.parts else root_path
-
-
-# --- Desbloqueos por sesión ----------------------------------------------------
-
-def session_file(session_id: str) -> Path:
-    return SESSIONS_DIR / f"{session_id}.json"
-
-
-def unlocked_projects(session_id: str) -> set[Path]:
-    """Proyectos que el usuario ha dejado editar a Claude en esta sesión."""
-    file = session_file(session_id)
-    if not session_id or not file.exists():
-        return set()
-    return {Path(path) for path in json.loads(file.read_text())}
-
-
-def save_unlocked(session_id: str, projects: set[Path]) -> None:
-    """Guarda los proyectos desbloqueados de la sesión y borra los archivos de sesiones de hace más de una semana."""
-    SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
-    session_file(session_id).write_text(json.dumps(sorted(str(project) for project in projects), indent=2) + "\n")
-    for old in SESSIONS_DIR.glob("*.json"):
-        if time.time() - old.stat().st_mtime > SESSION_MAX_AGE_SECONDS:
-            old.unlink()
-
-
-def current_session_id() -> str:
-    """Claude Code pasa el id de la sesión a los comandos que ejecuta."""
-    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    if not session_id:
-        raise WorkspaceError("CLAUDE_CODE_SESSION_ID is not set: unlock and lock only work from inside a Claude session.")
-    return session_id
 
 
 # --- Utilidades de git ---------------------------------------------------------
@@ -348,24 +199,6 @@ def print_projects(workspace: Workspace, fetch: bool) -> None:
         rows.append([style.paint(to_stored_path(project), "bold"), style.paint(repo, "cyan") if repo else style.muted("no repo"), status])
     print(style.table(rows) if rows else style.muted("  no projects found under the roots"))
     print()
-
-
-# --- Comandos: acceso por sesión -----------------------------------------------
-
-def change_lock(workspace: Workspace, user_path: str, unlock: bool) -> None:
-    """Desbloquea o bloquea, en la sesión actual de Claude, el proyecto que contiene `user_path`."""
-    session_id = current_session_id()
-    project = project_of(resolve(user_path), workspace)
-    if project is None:
-        raise WorkspaceError(f"{user_path} is not inside any root")
-    projects = unlocked_projects(session_id)
-    if unlock:
-        projects.add(project)
-    else:
-        projects.discard(project)
-    save_unlocked(session_id, projects)
-    state = "editable" if unlock else "read-only"
-    print(style.success(f"{to_stored_path(project)} is now {state} in this session"))
 
 
 # --- Menú interactivo ----------------------------------------------------------
@@ -561,78 +394,6 @@ def run_interactive() -> None:
             print(style.error(str(error)))
 
 
-# --- Hooks --------------------------------------------------------------------
-
-def print_context(workspace: Workspace, cwd: Path) -> None:
-    """Hook SessionStart: lo que imprime se añade al contexto de Claude. No imprime nada si no hay configuración."""
-    if not workspace.is_configured():
-        return
-    roots = ", ".join(f"{root.path} ({root.description})" if root.description else root.path for root in workspace.roots)
-    current = project_of(cwd, workspace)
-    lines = [
-        "Workspace of this machine (from ~/.claude/workspace.machine.json):",
-        f"- Project roots: {roots or '(none)'}",
-        f"- GitHub user: {workspace.github_user or '(not set)'}",
-    ]
-    if workspace.repos:
-        lines.append("- Repo links: " + ", ".join(f"{path} -> {repo}" for path, repo in workspace.repos.items()))
-    lines.append(f"- Current project: {to_stored_path(current) if current else 'outside the project roots'}")
-    lines.append("- `manage_workspace projects` lists every project with its repo and sync status.")
-    lines.append("Follow the 'Working across projects' rules of the global CLAUDE.md.")
-    print("\n".join(lines))
-
-
-def deny(reason: str) -> None:
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": reason,
-    }}))
-
-
-def guard_edit(workspace: Workspace, event: dict) -> None:
-    """
-    Hook PreToolUse para la edición de archivos. Deniega la edición si el archivo es de un proyecto distinto
-    del actual y el usuario no lo ha desbloqueado. En cualquier otro caso no dice nada (= sin opinión).
-    """
-    if event.get("tool_name") not in EDIT_TOOLS:
-        return
-    tool_input = event.get("tool_input", {})
-    raw_path = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if not raw_path:
-        return
-    cwd = resolve(event.get("cwd") or os.getcwd())
-    target = resolve(raw_path if os.path.isabs(os.path.expanduser(raw_path)) else cwd / raw_path)
-
-    # El estado de desbloqueo solo se cambia con `manage_workspace unlock`, que pide permiso al usuario
-    if is_within(target, resolve(SESSIONS_DIR)):
-        deny("This file stores which projects the user unlocked. Use `manage_workspace unlock <path>` instead.")
-        return
-
-    target_project = project_of(target, workspace)
-    if target_project is None or is_within(target, cwd):
-        return
-    current_project = project_of(cwd, workspace)
-    if target_project == current_project or target_project in unlocked_projects(event.get("session_id", "")):
-        return
-
-    shown = to_stored_path(target_project)
-    deny(
-        f"{raw_path} belongs to the project {shown}, not to the current one. Other projects are read-only. "
-        f"If a change there is needed, explain it to the user and ask for permission. If they agree, "
-        f"run `manage_workspace unlock {shown}` and then follow that project's own CLAUDE.md and .claude rules. "
-        f"If they refuse, give them a summary of the changes you proposed so they can apply them later."
-    )
-
-
-def run_guard() -> None:
-    """Lee el evento del hook por stdin. Un fallo aquí nunca debe bloquear el trabajo, así que deja pasar la edición y lo avisa."""
-    try:
-        guard_edit(Workspace(), json.loads(sys.stdin.read() or "{}"))
-    except Exception as error:  # noqa: BLE001 - el hook avisa del problema y deja pasar la edición
-        print(f"manage_workspace guard failed, edit allowed: {error}", file=sys.stderr)
-
-
 # --- Punto de entrada ----------------------------------------------------------
 
 def parse_args() -> argparse.Namespace:
@@ -650,19 +411,11 @@ def parse_args() -> argparse.Namespace:
     commands.add_parser("unlink", help="quita la asociación con un repo").add_argument("path")
     projects = commands.add_parser("projects", help="lista los proyectos de las carpetas raíz")
     projects.add_argument("--fetch", action="store_true", help="hace git fetch en cada proyecto antes de compararlo con su upstream")
-    commands.add_parser("unlock", help="deja a Claude editar otro proyecto en esta sesión").add_argument("path")
-    commands.add_parser("lock", help="vuelve a dejar un proyecto en solo lectura en esta sesión").add_argument("path")
-    commands.add_parser("context", help="hook: imprime el resumen del workspace para Claude")
-    commands.add_parser("guard", help="hook: bloquea las ediciones en otros proyectos")
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    if args.command == "guard":
-        run_guard()
-        return
-
     try:
         if args.command is None:
             run_interactive()
@@ -684,10 +437,6 @@ def main() -> None:
             unlink_repo(workspace, args.path)
         elif args.command == "projects":
             print_projects(workspace, args.fetch)
-        elif args.command in ("unlock", "lock"):
-            change_lock(workspace, args.path, unlock=args.command == "unlock")
-        elif args.command == "context":
-            print_context(workspace, resolve(os.getcwd()))
     except KeyboardInterrupt:
         print("\nCancelled. Changes made before were already saved.")
     except WorkspaceError as error:

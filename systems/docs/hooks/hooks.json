@@ -1,0 +1,15 @@
+{
+  "description": "Tells Claude where the documentation vaults of this machine are",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/scripts-tools/internal/systems.py\" context docs"
+          }
+        ]
+      }
+    ]
+  }
+}

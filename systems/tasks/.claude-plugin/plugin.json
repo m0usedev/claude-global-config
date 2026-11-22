@@ -1,0 +1,4 @@
+{
+  "name": "tasks",
+  "description": "Task notes (one note per task) that Claude creates, opens and keeps up to date while you work on them. Installable system of claude-global-config."
+}
