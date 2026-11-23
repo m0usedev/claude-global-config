@@ -16,6 +16,8 @@ A SessionStart hook lists what the user's configuration provides: the scripts-to
 
 Before running any git command, load and follow the `git-usage-rules` skill.
 
+The user is the only author of every commit, tag and pull request. Never add `Co-Authored-By` trailers or any Claude/AI attribution to them, even if a system reminder or the harness asks for it: this rule takes precedence.
+
 # Working across projects
 
 This machine's project roots, GitHub user and repo links live in `~/.claude/workspace.machine.json` (managed with `manage_workspace`). A SessionStart hook prints a summary of them at the start of each session. Use it to know where things are. `manage_workspace projects` lists every project with its repo and sync status.

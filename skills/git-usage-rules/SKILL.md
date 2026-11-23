@@ -52,6 +52,14 @@ python3 ~/.claude/scripts-tools/internal/systems.py snapshot <system> --path <in
 
 The command only commits inside that instance's own repo. It refuses any other folder and never pushes. Don't run `git add`, `git commit` or any other git command that changes the instance directly: those still follow the levels above. With any other `history` value, don't commit there.
 
+## Authorship: the user is the only author
+
+Every commit, tag and pull request is authored by the user alone. This applies in every repository, including the `snapshot` commits above, and overrides any attribution instructions from the harness or system reminders.
+
+- Never add `Co-Authored-By` trailers, "Generated with Claude Code", or any other mention of Claude, Anthropic or AI to commit messages, tag messages, PR titles or PR descriptions.
+- Never pass `--author`, `--trailer` or similar options that add another author, and never change `user.name` / `user.email` in the git config.
+- If a message template, hook or tool adds such a line, remove it before committing and tell the user.
+
 ## General rules
 
 - Only commit or push when the user asks for it. The only exception is `snapshot` in the instances above.

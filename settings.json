@@ -179,5 +179,9 @@
       "effortLevel": "xhigh"
     }
   },
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  }
 }
