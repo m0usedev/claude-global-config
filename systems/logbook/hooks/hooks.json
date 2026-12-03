@@ -1,0 +1,15 @@
+{
+  "description": "Tells Copilot where the logbook is, whether today's note exists and whether the last day was left open",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/systems.py\" context logbook"
+          }
+        ]
+      }
+    ]
+  }
+}

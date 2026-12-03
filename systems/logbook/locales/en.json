@@ -1,0 +1,37 @@
+{
+  "labels": {
+    "fields": {
+      "date": "date",
+      "summary": "summary",
+      "content": "content",
+      "tasks": "tasks",
+      "projects": "projects",
+      "closed": "closed"
+    },
+    "values": {
+      "day": "logbook"
+    },
+    "headings": {
+      "day_tasks": "Tasks",
+      "microtasks": "Small tasks",
+      "journal": "Journal",
+      "closing": "Closing",
+      "definition": "Definition",
+      "execution": "Execution"
+    },
+    "folders": {
+      "logbook": "Logbook",
+      "resources": "resources"
+    },
+    "names": {
+      "base": "Logbook"
+    },
+    "texts": {
+      "carried": "pending from",
+      "promoted": "Turned into a task",
+      "nothing_pending": "Nothing pending.",
+      "view_days": "Days",
+      "view_open": "Not closed"
+    }
+  }
+}

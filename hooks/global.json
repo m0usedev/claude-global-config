@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "description": "Hooks of the Copilot configuration (copilot-code branch of claude-global-config)",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/workspace.py\" context"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/toolbox.py\" context"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/permissions.py\" guard"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/workspace.py\" guard"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "id": "tasks",
+  "name": "Tasks",
+  "version": "1.0.0",
+  "description": "One note per task, with its status, contacts, projects and relations, that Copilot creates and keeps up to date while you work on it",
+  "requires": {
+    "obsidian": "recommended",
+    "obsidian_plugins": { "required": [], "optional": ["metadata-menu", "templater-obsidian"] }
+  },
+  "integrates_with": ["logbook", "docs", "workspace"],
+  "instance": { "multiple": false, "modes": ["new", "adopt"] },
+  "options": {
+    "language": {
+      "type": "choice", "from": "locales", "default": "en",
+      "description": "Language of the notes: field names, section titles and default values"
+    },
+    "history": {
+      "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
+      "description": "Who keeps the git history of the notes: Copilot after each change, the Obsidian Git plugin, or you"
+    },
+    "workflow": {
+      "type": "workflow", "presets": ["free", "simple", "kanban"], "default": "simple",
+      "description": "Statuses of a task and which changes are allowed: free (any change), simple, kanban, or your own (@file.json)"
+    },
+    "priorities": {
+      "type": "list", "default": "locale:priorities", "allow_empty": true,
+      "description": "Priority values from lowest to highest. Empty: free text"
+    },
+    "task_types": {
+      "type": "list", "default": "locale:task_types", "allow_empty": true,
+      "description": "Kinds of task. Empty: free text"
+    },
+    "difficulties": {
+      "type": "list", "default": "locale:difficulties", "allow_empty": true,
+      "description": "Difficulty values; the first one means not decided yet. Empty: free text"
+    },
+    "areas": {
+      "type": "list", "default": "locale:areas",
+      "description": "Parts the analysis and the technical summary are split into (for example database, back, front)"
+    },
+    "id_prefix": {
+      "type": "text", "default": "T",
+      "description": "Prefix of the local ids (T-0001) of tasks that have no external id"
+    }
+  },
+  "permissions": { "read": "allow", "edit": "allow" },
+  "scaffold": {
+    "folders": ["$folder_tasks", "$folder_contacts", "$folder_projects", "$folder_templates"],
+    "files": [
+      { "template": "obsidian-app.json", "to": ".obsidian/app.json", "when": "new_vault" }
+    ]
+  },
+  "post_install": ["scripts/tasks.py render --path {path}"],
+  "context_command": "scripts/tasks.py context",
+  "context": "Tasks system installed: {instances}. One note per task; the instance's .claude/CLAUDE.md describes the notes and their fields. Use the tasks:new skill to create a task, tasks:open to work on one (it loads the note and the rules to keep it updated) and tasks:tasks to list tasks, change a status or see relations and order."
+}

@@ -1,0 +1,15 @@
+{
+  "description": "Tells Copilot where the documentation vaults of this machine are",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/systems.py\" context docs"
+          }
+        ]
+      }
+    ]
+  }
+}

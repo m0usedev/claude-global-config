@@ -1,0 +1,36 @@
+# Ignorar todo por defecto
+*
+
+# Permitir carpetas para poder descender en ellas
+!*/
+
+# Lo que sí quiero versionar
+!.gitignore
+!README.md
+!copilot-instructions.md
+!.github/copilot-instructions.md
+!settings.json
+!permissions.json
+!hooks/**
+!agents/**
+!skills/**
+!scripts-tools/**
+!systems/**
+!statusline.sh
+
+# Y aun así, bloquear lo peligroso o propio de este equipo dentro de lo permitido
+config.json
+settings.local.json
+settings.machine.json
+workspace.machine.json
+workspace-sessions/
+systems.machine.json
+systems-enabled/
+hook-state/
+backups/
+statusline-input.json
+**/.env
+**/*.key
+**/*.pem
+scripts-tools/venv
+**/__pycache__/

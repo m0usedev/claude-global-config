@@ -1,0 +1,15 @@
+{
+  "description": "Tells Copilot where the tasks are, how many are open and which ones belong to the current project",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/scripts-tools/internal/systems.py\" context tasks"
+          }
+        ]
+      }
+    ]
+  }
+}

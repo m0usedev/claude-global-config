@@ -1,0 +1,8 @@
+{
+  "includeCoAuthoredBy": false,
+  "memory": false,
+  "statusLine": {
+    "type": "command",
+    "command": "~/.copilot/statusline.sh"
+  }
+}

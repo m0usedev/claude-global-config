@@ -1,0 +1,110 @@
+{
+  "labels": {
+    "fields": {
+      "id": "id",
+      "priority": "prioridad",
+      "status": "estado",
+      "status_reason": "razon_estado",
+      "personal_status": "estado_personal",
+      "difficulty": "dificultad",
+      "task_type": "tipo_tarea",
+      "due_date": "fecha_entrega",
+      "end_date": "fecha_fin",
+      "created": "creada",
+      "projects": "proyecto",
+      "contacts": "contacto",
+      "url": "url_tarea",
+      "parent": "padre",
+      "depends_on": "depende_de",
+      "related": "relacionadas",
+      "company": "empresa",
+      "role": "rol",
+      "local_path": "ruta",
+      "repository": "repositorio"
+    },
+    "values": {
+      "task": "tarea",
+      "contact": "contacto",
+      "project": "proyecto"
+    },
+    "headings": {
+      "summary": "Tarea",
+      "checklist": "Tasks",
+      "analysis": "Análisis",
+      "technical_summary": "Resumen técnico",
+      "done": "Hecho",
+      "pending": "Pendiente",
+      "apply": "Aplicar tarea",
+      "history": "Historial",
+      "remote": "Tarea remota",
+      "comments": "Comentarios",
+      "states": "Estados",
+      "transitions": "Cambios permitidos"
+    },
+    "folders": {
+      "tasks": "Tareas",
+      "contacts": "Contactos",
+      "projects": "Proyectos",
+      "templates": "Plantillas",
+      "resources": "recursos"
+    },
+    "names": {
+      "remote_note": "remota",
+      "states_note": "Sistema de estados",
+      "tasks_base": "Tareas",
+      "task_template": "Tarea"
+    },
+    "texts": {
+      "created_reason": "Tarea creada",
+      "remote_link": "Tarea remota",
+      "states_intro": "Flujo de estados de las tareas. Se genera a partir de la configuración del sistema de tareas: no lo edites a mano, pide a Copilot que cambie el flujo.",
+      "free_mode": "Flujo libre: se puede pasar de cualquier estado a cualquier otro.",
+      "initial": "Estado inicial",
+      "final": "Estados finales",
+      "view_open": "Abiertas",
+      "view_all": "Todas"
+    }
+  },
+  "defaults": {
+    "priorities": ["muy baja", "baja", "media", "alta", "muy alta"],
+    "task_types": ["nuevo_desarrollo", "evolutivo", "incidencia", "investigacion", "mantenimiento", "soporte", "documentacion", "despliegue", "revision", "infraestructura"],
+    "difficulties": ["sin_determinar", "baja", "media", "alta", "muy alta"],
+    "areas": ["Base de datos", "Back", "Front"]
+  },
+  "workflows": {
+    "free": {
+      "mode": "free",
+      "states": ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"],
+      "initial": "pendiente",
+      "final": ["hecha", "cancelada"]
+    },
+    "simple": {
+      "mode": "flow",
+      "states": ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"],
+      "initial": "pendiente",
+      "final": ["hecha", "cancelada"],
+      "transitions": {
+        "pendiente": ["en_curso", "cancelada"],
+        "en_curso": ["bloqueada", "hecha", "pendiente", "cancelada"],
+        "bloqueada": ["en_curso", "cancelada"],
+        "hecha": ["en_curso"],
+        "cancelada": ["pendiente"]
+      }
+    },
+    "kanban": {
+      "mode": "flow",
+      "states": ["backlog", "por_hacer", "en_curso", "en_revision", "bloqueada", "hecha", "cancelada"],
+      "initial": "backlog",
+      "final": ["hecha", "cancelada"],
+      "transitions": {
+        "backlog": ["por_hacer", "cancelada"],
+        "por_hacer": ["en_curso", "backlog", "cancelada"],
+        "en_curso": ["en_revision", "bloqueada", "por_hacer", "cancelada"],
+        "en_revision": ["hecha", "en_curso", "bloqueada", "cancelada"],
+        "bloqueada": ["en_curso", "en_revision", "cancelada"],
+        "hecha": ["en_curso"],
+        "cancelada": ["backlog"]
+      }
+    }
+  }
+}

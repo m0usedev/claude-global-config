@@ -1,0 +1,110 @@
+{
+  "labels": {
+    "fields": {
+      "id": "id",
+      "priority": "priority",
+      "status": "status",
+      "status_reason": "status_reason",
+      "personal_status": "personal_status",
+      "difficulty": "difficulty",
+      "task_type": "task_type",
+      "due_date": "due_date",
+      "end_date": "end_date",
+      "created": "created",
+      "projects": "project",
+      "contacts": "contact",
+      "url": "task_url",
+      "parent": "parent",
+      "depends_on": "depends_on",
+      "related": "related",
+      "company": "company",
+      "role": "role",
+      "local_path": "path",
+      "repository": "repository"
+    },
+    "values": {
+      "task": "task",
+      "contact": "contact",
+      "project": "project"
+    },
+    "headings": {
+      "summary": "Task",
+      "checklist": "Tasks",
+      "analysis": "Analysis",
+      "technical_summary": "Technical summary",
+      "done": "Done",
+      "pending": "Pending",
+      "apply": "Apply the task",
+      "history": "History",
+      "remote": "Remote task",
+      "comments": "Comments",
+      "states": "Statuses",
+      "transitions": "Allowed changes"
+    },
+    "folders": {
+      "tasks": "Tasks",
+      "contacts": "Contacts",
+      "projects": "Projects",
+      "templates": "Templates",
+      "resources": "resources"
+    },
+    "names": {
+      "remote_note": "remote",
+      "states_note": "Status workflow",
+      "tasks_base": "Tasks",
+      "task_template": "Task"
+    },
+    "texts": {
+      "created_reason": "Task created",
+      "remote_link": "Remote task",
+      "states_intro": "Status workflow of the tasks. It is generated from the tasks system configuration: don't edit it by hand, ask Copilot to change the workflow.",
+      "free_mode": "Free workflow: any status can change to any other.",
+      "initial": "Initial status",
+      "final": "Final statuses",
+      "view_open": "Open",
+      "view_all": "All"
+    }
+  },
+  "defaults": {
+    "priorities": ["very low", "low", "medium", "high", "very high"],
+    "task_types": ["new_development", "enhancement", "incident", "research", "maintenance", "support", "documentation", "deployment", "review", "infrastructure"],
+    "difficulties": ["undecided", "low", "medium", "high", "very high"],
+    "areas": ["Database", "Back", "Front"]
+  },
+  "workflows": {
+    "free": {
+      "mode": "free",
+      "states": ["to_do", "in_progress", "blocked", "done", "cancelled"],
+      "initial": "to_do",
+      "final": ["done", "cancelled"]
+    },
+    "simple": {
+      "mode": "flow",
+      "states": ["to_do", "in_progress", "blocked", "done", "cancelled"],
+      "initial": "to_do",
+      "final": ["done", "cancelled"],
+      "transitions": {
+        "to_do": ["in_progress", "cancelled"],
+        "in_progress": ["blocked", "done", "to_do", "cancelled"],
+        "blocked": ["in_progress", "cancelled"],
+        "done": ["in_progress"],
+        "cancelled": ["to_do"]
+      }
+    },
+    "kanban": {
+      "mode": "flow",
+      "states": ["backlog", "ready", "in_progress", "in_review", "blocked", "done", "cancelled"],
+      "initial": "backlog",
+      "final": ["done", "cancelled"],
+      "transitions": {
+        "backlog": ["ready", "cancelled"],
+        "ready": ["in_progress", "backlog", "cancelled"],
+        "in_progress": ["in_review", "blocked", "ready", "cancelled"],
+        "in_review": ["done", "in_progress", "blocked", "cancelled"],
+        "blocked": ["in_progress", "in_review", "cancelled"],
+        "done": ["in_progress"],
+        "cancelled": ["backlog"]
+      }
+    }
+  }
+}
