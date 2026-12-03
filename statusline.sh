@@ -22,7 +22,8 @@ RATE_PCT=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empt
 RESETS_AT=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
 
 if [ -n "$RATE_PCT" ]; then
-    RATE_PCT_FMT=$(printf '%.0f' "$RATE_PCT")
+    # LC_NUMERIC=C: con un locale como es_ES, printf espera coma decimal y falla con 57.6
+    RATE_PCT_FMT=$(LC_NUMERIC=C printf '%.0f' "$RATE_PCT")
 else
     RATE_PCT_FMT="--"
 fi
