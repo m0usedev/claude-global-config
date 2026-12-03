@@ -2,6 +2,8 @@
 
 This file only loads when Claude is opened inside `~/.claude`. The root `CLAUDE.md` is the global one and loads in every project, so rules about maintaining this repo go here, not there.
 
+`~/.claude` is the `claude-code` branch of this repo. The `copilot-code` branch, checked out in `~/.copilot` with its own history, holds the same configuration adapted to GitHub Copilot CLI. When a change here is also useful there (a skill, a script, a system), say so at the end so the user can port it, and the other way round. Both branches share the instances of the installable systems, so a system's `version` and `migrations/` must match in both.
+
 ## Keep the documentation in sync
 
 After any change to this repo (settings, skills, scripts, statusline, `.gitignore`), check whether it makes the documentation wrong or incomplete and propose the update before finishing:

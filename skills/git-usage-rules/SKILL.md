@@ -26,7 +26,7 @@ Example:
 
 > **Command**: `git commit -m "feat: add check_claude_config"`
 > **Why**: save the new script before updating the README.
-> **What will happen**: creates a commit on `develop` with the 3 staged files. Nothing is sent to the remote.
+> **What will happen**: creates a commit on `claude-code` with the 3 staged files. Nothing is sent to the remote.
 > **Reversible?**: yes, `git reset --soft HEAD~1` undoes the commit and keeps the changes.
 
 One explanation per command. Do not batch several `ask` commands into a single `&&` chain: the user must be able to approve each one knowing what it does.

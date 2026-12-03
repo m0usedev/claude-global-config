@@ -2,6 +2,15 @@
 
 Mi configuración global de Claude Code (`~/.claude`), versionada en git.
 
+### Ramas
+
+| Rama | Herramienta | Carpeta |
+|---|---|---|
+| `claude-code` | Claude Code | `~/.claude` (esta rama) |
+| `copilot-code` | GitHub Copilot CLI | `~/.copilot`: la misma configuración adaptada a Copilot, con historial propio |
+
+Las dos ramas comparten las instancias de los sistemas instalables (las mismas carpetas de notas). Por eso la versión de cada sistema debe ser la misma en las dos.
+
 ## 🎯 Finalidad
 
 - **Replicarla en cualquier equipo** con un `clone`, sin tener que reconstruir a mano permisos, skills, statusline y herramientas.

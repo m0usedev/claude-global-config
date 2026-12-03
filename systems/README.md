@@ -4,6 +4,10 @@ Un **sistema** es una funcionalidad opcional que no está activa al clonar el re
 
 Para instalar, actualizar o quitar uno, pídeselo a Claude ("instala el sistema de documentación"). La skill `install-update-systems` te pregunta las opciones y te enseña cada cambio antes de hacerlo. El estado de los sistemas en el equipo sale en `check_claude_config`, en el grupo `systems`.
 
+## Compartidos con Copilot CLI
+
+La rama `copilot-code` (en `~/.copilot`) tiene los mismos sistemas adaptados a GitHub Copilot CLI y comparte sus instancias: las dos registran las mismas carpetas y leen la misma configuración de la instancia (`.claude/systems/<id>.json`) y sus reglas (`.claude/CLAUDE.md`, que Copilot también carga). Por eso la versión de cada sistema y sus migraciones tienen que ser las mismas en las dos ramas: si migras una instancia desde una de ellas, la otra tiene que tener ya esa versión.
+
 ## Instalador e instalado
 
 Cada sistema tiene dos partes, y solo una necesita actualizarse a mano:
