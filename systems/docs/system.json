@@ -1,7 +1,7 @@
 {
   "id": "docs",
   "name": "Documentation",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Documentation vaults (Obsidian notes) that Claude searches, reads and keeps up to date with your approval",
   "requires": {
     "obsidian": "recommended",
@@ -17,6 +17,10 @@
     "structure": {
       "type": "choice", "options": ["empty", "basic"], "default": "empty", "only_for": "new",
       "description": "Starting folders of a new vault: none, or Inbox / Areas / Resources / Archive"
+    },
+    "links": {
+      "type": "choice", "options": ["markdown", "wikilinks"], "default": "markdown",
+      "description": "How Claude links notes: Markdown links [text](path.md), or Obsidian [[wikilinks]]"
     },
     "history": {
       "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",

@@ -27,7 +27,7 @@ Content, in this order and under about 80 lines:
 1. **Purpose**: what this vault documents, in one or two lines.
 2. **Structure**: the folder tree, two or three levels, with what each folder holds.
 3. **Where to find**: a table mapping the main topics to their folders or notes.
-4. **Conventions**: naming, frontmatter, tags, links, attachments, templates.
+4. **Conventions**: naming, frontmatter, tags, links, attachments, templates. For links, write the vault's `links` option (`markdown` or `wikilinks`), not what the existing notes happen to use; if they use the other style, say so.
 5. **Entry points**: index notes or MOCs, if there are any.
 
 Editing `.claude/CLAUDE.md` is an edit in the vault: show the user the proposed index first, then write it (the harness asks for permission).

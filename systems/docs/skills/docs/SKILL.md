@@ -26,7 +26,11 @@ Reading never needs approval.
 Every edit in a documentation vault asks the user for permission. Before the edit, say in one or two lines which note changes, what changes and why, so the user knows what they approve. Work one note at a time unless the user approved a batch.
 
 - **Language**: write the content in the vault's language (`language` in its config), whatever the language of the conversation.
-- **Conventions**: look at two or three notes next to the one you write and follow them: folder, file naming, headings, frontmatter fields, tags, link style (`[[wikilinks]]` or Markdown links). The index lists the vault's conventions.
+- **Conventions**: look at two or three notes next to the one you write and follow them: folder, file naming, headings, frontmatter fields, tags. The index lists the vault's conventions.
+- **Links**: the vault's `links` option sets the style, and it wins over what the notes or the index show (an instance without the option uses `markdown`).
+  - `markdown`: standard Markdown links with the path relative to the current note and the `.md` extension: `[Java test](../Proyectos/java-test.md)`, `[Uso](java-test.md#uso)` for a heading. Wrap paths with spaces in angle brackets: `[Mi nota](<Área de pruebas/Mi nota.md>)`. Embeds (images, attachments) too: `![diagram](recursos/diagram.png)`. Never write `[[...]]`.
+  - `wikilinks`: Obsidian links: `[[java-test]]`, `[[java-test#Uso|Uso]]`, `![[diagram.png]]`.
+  - Don't rewrite the existing links of a note in the other style unless the user asks: only the links you add follow the option.
 - **New notes**: first check that no note already covers the topic. Extending an existing note is better than a duplicate. Propose the title and the folder before creating it.
 - **Attachments**: save them where the vault expects (`attachmentFolderPath` in `.obsidian/app.json`). If it isn't set, next to the note.
 - Don't change `.obsidian/`: that is the user's Obsidian configuration.

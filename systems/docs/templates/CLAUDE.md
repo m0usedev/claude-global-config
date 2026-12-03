@@ -2,7 +2,7 @@
 
 This folder is an instance of the `$system` system of claude-global-config (`~/.claude/systems/$system`).
 Write notes in `$language`. Instance config: `.claude/systems/$system.json`.
-Follow the docs:docs skill to read or change anything here.
+Link notes with `$option_links` links. Follow the docs:docs skill to read or change anything here.
 
 ### Index
 
