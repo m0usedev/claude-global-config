@@ -1,7 +1,7 @@
 {
   "id": "tasks",
   "name": "Tasks",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "One note per task, with its status, contacts, projects and relations, that Copilot creates and keeps up to date while you work on it",
   "requires": {
     "obsidian": "recommended",

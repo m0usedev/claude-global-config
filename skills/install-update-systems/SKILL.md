@@ -1,6 +1,6 @@
 ---
 name: install-update-systems
-description: Install, update, repair or uninstall the optional systems of the Copilot configuration (~/.copilot/systems: documentation vaults, tasks and a daily logbook) on this machine. Asks the install options, creates or adopts the instance folder, applies pending migrations after the repo was updated, and removes systems without deleting any notes. Use when the user asks to install, set up, update, migrate, repair or remove a system, after install-update-copilot-config pulled changes in systems/, or when the session context reports pending updates for a system.
+description: "Install, update, repair or uninstall the optional systems of the Copilot configuration (~/.copilot/systems: documentation vaults, tasks and a daily logbook) on this machine. Asks the install options, creates or adopts the instance folder, applies pending migrations after the repo was updated, and removes systems without deleting any notes. Use when the user asks to install, set up, update, migrate, repair or remove a system, after install-update-copilot-config pulled changes in systems/, or when the session context reports pending updates for a system."
 ---
 
 # Install and update the installable systems

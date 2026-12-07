@@ -5,6 +5,7 @@ nombres de archivo válidos y enlaces entre notas, tanto del mismo vault como de
 No es un comando: lo usan los scripts de los sistemas instalables. Solo usa la librería estándar.
 """
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -19,6 +20,8 @@ INVALID_FILENAME = re.compile(r'[\\/:*?"<>|#^\[\]]')
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 OBSIDIAN_LINK = re.compile(r"\[[^\]]*\]\((obsidian://[^)]+)\)")
 CHECKBOX = re.compile(r"^(\s*)- \[( |x|X)\] (.*)$")
+# Caracteres que rompen el destino de un enlace Markdown; el resto (acentos incluidos) queda legible
+LINK_TARGET_ESCAPES = {char: f"%{ord(char):02X}" for char in "% ()<>[]"}
 
 
 class NoteError(Exception):
@@ -43,13 +46,48 @@ def vault_of(path: Path, fallback: Path) -> Path:
     return fallback
 
 
-def note_link(target: Path, from_note: Path, target_vault: Path, from_vault: Path, label: str = "") -> str:
+def uses_markdown_links(vault: Path) -> bool:
+    """Si el vault usa enlaces Markdown (`useMarkdownLinks` en su `.obsidian/app.json`) en vez de wikilinks."""
+    try:
+        return json.loads((vault / ".obsidian" / "app.json").read_text()).get("useMarkdownLinks") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def wikilink(name: str, label: str = "") -> str:
+    """`[[nombre]]` o `[[nombre|texto]]`. Es la única forma de enlace que Obsidian reconoce en las propiedades."""
+    return f"[[{name}|{label}]]" if label and label != name else f"[[{name}]]"
+
+
+def link_target(text: str) -> str:
+    """Destino de un enlace Markdown: espacios como `%20` y lo que rompería el enlace, también codificado."""
+    return "".join(LINK_TARGET_ESCAPES.get(char, char) for char in text)
+
+
+def body_link(name: str, label: str = "", markdown: bool = False) -> str:
     """
-    Enlace a una nota desde otra. En el mismo vault es un wikilink (`[[nombre]]`), que Obsidian mantiene al renombrar.
+    Enlace a una nota del mismo vault para el cuerpo de otra, en el formato del vault: wikilink o Markdown con el
+    nombre de la nota codificado (`[texto](Nombre%20de%20nota.md)`), que Obsidian resuelve por nombre.
+    """
+    if not markdown:
+        return wikilink(name, label)
+    return f"[{label or name}]({link_target(name)}.md)"
+
+
+def heading_link(heading: str, markdown: bool = False) -> str:
+    """Enlace a un título de la misma nota, en el formato del vault: `[[#Título|Título]]` o `[Título](#Título)`."""
+    return f"[{heading}](#{link_target(heading)})" if markdown else f"[[#{heading}|{heading}]]"
+
+
+def note_link(target: Path, from_note: Path, target_vault: Path, from_vault: Path, label: str = "",
+              markdown: bool = False) -> str:
+    """
+    Enlace a una nota desde otra. En el mismo vault, un wikilink (`[[nombre]]`), que Obsidian mantiene al renombrar,
+    o un enlace Markdown con `markdown` (para el cuerpo de las notas de un vault con `useMarkdownLinks`).
     Entre vaults distintos, un enlace obsidian:// con el nombre de la carpeta del vault y la ruta de la nota dentro de él.
     """
     if target_vault == from_vault:
-        return f"[[{target.stem}|{label}]]" if label and label != target.stem else f"[[{target.stem}]]"
+        return body_link(target.stem, label, markdown)
     relative = target.relative_to(target_vault).with_suffix("")
     url = f"obsidian://open?vault={quote(target_vault.name)}&file={quote(str(relative))}"
     return f"[{label or target.stem}]({url})"
