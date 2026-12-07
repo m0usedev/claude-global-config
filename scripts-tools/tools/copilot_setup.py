@@ -8,16 +8,16 @@ if os.path.exists(venv_python) and sys.executable != venv_python:
     os.execv(venv_python, [venv_python] + sys.argv)
 
 """
-Arranca Copilot CLI con un perfil predefinido de modelo y effort. Todos los perfiles empiezan en modo plan.
+Arranca Copilot CLI con un perfil predefinido de modo, modelo y effort.
 
 Uso:
   copilot_setup <super-easy|easy|normal|hard>
 
 Perfiles:
-  super-easy   Sonnet 5.5, effort medium    tareas triviales
-  easy         Sonnet 5.5, effort high      tareas sencillas que requieren algo de cuidado
-  normal       Opus 5.5, effort medium      el día a día
-  hard         Opus 5.5, effort high        tareas complejas
+  super-easy   interactive, GPT-6 Luna, effort medium       tareas triviales
+  easy         interactive, GPT-6 Luna, effort high         tareas sencillas que requieren algo de cuidado
+  normal       interactive, GPT-6.1 Terra, effort medium    el día a día
+  hard         interactive, GPT-6.2 Sol, effort high        tareas complejas
 
 Copilot no tiene un interruptor de thinking aparte: el razonamiento lo marca el effort.
 Como el alias `copilot`, pasa los plugins de los sistemas instalados (~/.copilot/systems-enabled), los
@@ -28,10 +28,10 @@ import _permissions
 import _style as style
 
 MODES = {
-    "super-easy": ["--mode", "plan", "--model", "claude-sonnet-5.5", "--reasoning-effort", "medium"],
-    "easy": ["--mode", "plan", "--model", "claude-sonnet-5.5", "--reasoning-effort", "high"],
-    "normal": ["--mode", "plan", "--model", "claude-opus-5.5", "--reasoning-effort", "medium"],
-    "hard": ["--mode", "plan", "--model", "claude-opus-5.5", "--reasoning-effort", "high"],
+    "super-easy": ["--mode", "interactive", "--model", "gpt-6-luna", "--reasoning-effort", "medium"],
+    "easy": ["--mode", "interactive", "--model", "gpt-6-luna", "--reasoning-effort", "high"],
+    "normal": ["--mode", "interactive", "--model", "gpt-6.1-terra", "--reasoning-effort", "medium"],
+    "hard": ["--mode", "interactive", "--model", "gpt-6.2-sol", "--reasoning-effort", "high"],
 }
 
 
