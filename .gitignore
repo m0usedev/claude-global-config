@@ -17,6 +17,7 @@
 !scripts-tools/**
 !systems/**
 !statusline.sh
+!statusline.py
 
 # Y aun así, bloquear lo peligroso o propio de este equipo dentro de lo permitido
 config.json

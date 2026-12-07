@@ -1,8 +1,17 @@
 {
   "includeCoAuthoredBy": false,
   "memory": false,
+  "footer": {
+    "showModelEffort": true,
+    "showContextWindow": false,
+    "showQuota": false,
+    "showAiUsed": false,
+    "showCustom": true
+  },
   "statusLine": {
     "type": "command",
     "command": "~/.copilot/statusline.sh"
-  }
+  },
+  "showReasoning": false,
+  "timelineExpansion": "collapsed"
 }
