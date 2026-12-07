@@ -46,6 +46,7 @@ Lo que **no** es: un backup de mi entorno. No incluye cuentas, sesiones, logs ni
 ├── systems.machine.json    # NO versionado: sistemas instalados en este equipo y dónde está cada instancia
 ├── systems-enabled/        # NO versionado: un symlink por sistema activo (cada uno se carga con su --plugin-dir)
 ├── statusline.sh           # barra de estado bajo el chat
+├── statusline.py           # modo, contexto y cuota global de la cuenta activa de Copilot
 ├── skills/                 # skills propias (una carpeta por skill con su SKILL.md)
 │   ├── copilot-config-guide/
 │   ├── coding-rules/
@@ -85,7 +86,7 @@ Pensada para Linux nativo y para WSL.
 sudo apt install git jq python3 python3-venv
 ```
 
-- `jq`: lo usa `statusline.sh` para leer el JSON que le pasa Copilot CLI.
+- `jq`: utilidad JSON que comprueba `check_copilot_config`; la statusline procesa el JSON con Python.
 - `python3` y `python3-venv`: para `scripts-tools`.
 - Opcional: la CLI `code` de VS Code, para el comando `code_copilot` (en VS Code: *Command Palette > Shell Command: Install 'code' command in PATH*).
 
@@ -110,7 +111,7 @@ cd ~/.copilot
 
 # Aparta los archivos que el repo va a traer, si ya los tienes
 mkdir -p ~/copilot-backup
-mv copilot-instructions.md settings.json README.md statusline.sh ~/copilot-backup/ 2>/dev/null
+mv copilot-instructions.md settings.json README.md statusline.sh statusline.py ~/copilot-backup/ 2>/dev/null
 
 git init
 git remote add origin git@github.com:m0usedev/claude-global-config.git
@@ -213,14 +214,14 @@ Solo elimina los symlinks de `~/.local/bin` que apuntan a `scripts-tools/tools`;
 copilot_setup <super-easy|easy|normal|hard>
 ```
 
-| Modo | Modelo | Effort | Para qué |
-|---|---|---|---|
-| `super-easy` | Sonnet 5.5 | medium | tareas triviales |
-| `easy` | Sonnet 5.5 | high | tareas sencillas que requieren algo más de cuidado |
-| `normal` | Opus 5.5 | medium | el día a día |
-| `hard` | Opus 5.5 | high | tareas complejas |
+| Perfil | Modo | Modelo | Effort | Para qué |
+|---|---|---|---|---|
+| `super-easy` | interactive | GPT-6 Luna | medium | tareas triviales |
+| `easy` | interactive | GPT-6 Luna | high | tareas sencillas que requieren algo más de cuidado |
+| `normal` | interactive | GPT-6.1 Terra | medium | el día a día |
+| `hard` | interactive | GPT-6.2 Sol | high | tareas complejas |
 
-Todos arrancan en **modo plan** (`--mode plan`): Copilot investiga y propone un plan, y no toca nada hasta que lo apruebas. Copilot no tiene un interruptor de thinking aparte, así que el razonamiento lo marca el effort (`--reasoning-effort`). Como el alias `copilot`, añade los plugins de los sistemas, los directorios extra y los permisos que se pueden pasar como flags.
+Todos los perfiles arrancan en **interactive** (`--mode interactive`): Copilot te pregunta y te pide permisos. Si quieres que trabaje de forma autónoma, pasa a **autopilot** en la sesión con `Shift+Tab` o `/autopilot`; ahí los permisos que normalmente preguntaría se deniegan, así que solo funcionan las herramientas ya permitidas en `permissions.json`. Copilot no tiene un interruptor de thinking aparte, así que el razonamiento lo marca el effort (`--reasoning-effort`). Como el alias `copilot`, añade los plugins de los sistemas, los directorios extra y los permisos que se pueden pasar como flags.
 
 Los perfiles se definen solo en `scripts-tools/tools/copilot_setup.py`. Si cambias uno, cámbialo ahí.
 
@@ -360,6 +361,7 @@ Más detalles:
 - **Dónde se activa**: cada plugin se carga con su `--plugin-dir` (`~/.copilot/systems-enabled/<id>`), que pasan `copilot_setup` y el alias `copilot` (paso 6 de la instalación). En la extensión de VS Code no están activos.
 - **Compartidos con Claude Code**: la rama `claude-code` (`~/.claude`) tiene los mismos sistemas y usa las mismas instancias. Si ya instalaste un sistema desde Claude Code, al instalarlo aquí se adopta la misma carpeta y se conservan su idioma, sus opciones y sus reglas. La versión de cada sistema tiene que ser la misma en las dos ramas. Por eso las instancias siguen guardando su configuración en `.claude/` y el historial se sigue llamando `claude-commits`.
 - **Permisos**: cada sistema declara los suyos, y se escriben en `settings.machine.json` para la carpeta de la instancia (los aplican el alias y el hook de permisos). En `docs`, leer no pregunta y editar sí. En `tasks` y `logbook`, ninguna de las dos cosas pregunta, porque Copilot las actualiza mientras trabajáis. El hook `guard` no trata las instancias como otros proyectos, así que Copilot puede trabajar en ellas desde cualquier sesión.
+- **Enlaces**: en `tasks` y `logbook`, los enlaces del cuerpo de las notas siguen el formato del vault (`useMarkdownLinks` en `.obsidian/app.json`): Markdown (`[texto](Nombre%20de%20nota.md)`) o `[[wikilinks]]`. En las propiedades siempre van como `[[Nota]]`, porque es lo único que Obsidian reconoce ahí como enlace. En `docs` lo decide su opción `links`.
 - **Historial**: al instalar eliges quién lleva el git de las notas.
   - `claude-commits`: Copilot hace un commit local tras cada cambio y nunca hace push.
   - `obsidian-git`: lo hace el plugin Obsidian Git.
@@ -368,21 +370,25 @@ Más detalles:
 
 ## Statusline
 
-Copilot CLI le pasa a `statusline.sh` un JSON con el estado de la sesión, y el script pinta:
+Copilot CLI le pasa a `statusline.sh` un JSON con el estado de la sesión. El lanzador ejecuta `statusline.py` (solo usa la librería estándar de Python), que combina el modelo y contexto de ese JSON con el modo de la sesión y la cuota global de GitHub:
 
 ```
-[claude-opus-5.5] | ⚡ effort: high | 📊 ctx: 34% | 🎯 cuota: 58% | ⏳ reset en: 2h 30m
+[gpt-6.1-sol · medium] | 🧭 modo: interactive | 📊 ctx: 34% | 🎯 plan: 19.8% · 990 / 5000 créditos | ⏳ reinicio: 01/01 01:00 (en 28d 9h)
 ```
 
 | Campo | Qué muestra |
 |---|---|
-| `[Modelo]` | el modelo de la sesión |
-| `⚡ effort` | nivel de esfuerzo |
+| Modelo y effort | nombre de la sesión recibido en `model.display_name`, conservando el effort que incluye; si falta el nombre, usa `model.id` |
+| `🧭 modo` | modo del agente: `interactive`, `plan` o `autopilot`. El JSON no lo trae, así que se lee del último `session.mode_changed` o `assistant.turn_start` del final del transcript de la sesión (`transcript_path`); antes del primer evento usa `--mode`/`--plan`/`--autopilot` del proceso `copilot`, después `defaultMode` de `settings.json` y, si no hay nada, `interactive` |
 | `📊 ctx` | porcentaje de la ventana de contexto usado; a partir del 50% la calidad empieza a bajar |
-| `🎯 cuota` | porcentaje consumido de la cuota |
-| `⏳ reset en` | tiempo hasta que se reinicia la cuota |
+| `🎯 plan` | porcentaje consumido y créditos gastados / límite del periodo de toda la cuenta, no de esta sesión |
+| `⏳ reinicio` | fecha y hora local de reinicio comunicadas por GitHub y tiempo restante |
 
-`copilot help config` no documenta el esquema de ese JSON, así que el script busca cada dato en varios nombres posibles y pone `--` si no lo encuentra. Para ver el JSON real y ajustar los nombres, arranca con `COPILOT_STATUSLINE_DEBUG=1 copilot`: el script lo guarda en `~/.copilot/statusline-input.json` (no se versiona). `/statusline` en una sesión decide qué elementos se ven en el pie.
+El script consulta `https://api.github.com/copilot_internal/user`, una API interna no documentada que podría cambiar. Usa la cuenta activa y su credencial de `~/.copilot/config.json`, nunca la cuenta de `gh`, que puede ser distinta. La credencial solo se envía a la API de GitHub, no se imprime ni se guarda en la caché. Si la credencial no está disponible en ese archivo, la cuota se muestra como no disponible.
+
+La respuesta se guarda durante cinco minutos en `${XDG_CACHE_HOME:-~/.cache}/copilot-statusline/`, separada por cuenta y sin credenciales. Si falla la red, se indica que son datos en caché y se espera un minuto antes de reintentar. No se muestran cifras del periodo anterior tras su reinicio. El contexto se sigue mostrando aunque no se pueda consultar la cuota. Los planes antiguos se etiquetan como solicitudes premium, no como créditos; una cuota ilimitada se indica como tal.
+
+`settings.json` activa la barra personalizada y desactiva los indicadores duplicados de contexto, cuota y consumo de sesión. El script incluye el modelo al principio para que siga visible aunque no aparezca el indicador nativo. Para inspeccionar el JSON de entrada, arranca con `COPILOT_STATUSLINE_DEBUG=1 copilot`: se guarda en `~/.copilot/statusline-input.json` (no se versiona). `/statusline` permite elegir qué elementos se ven en el pie.
 
 ## Skills
 
@@ -471,5 +477,5 @@ En conclusión:
 - Que Copilot me recuerde escribir en inglés antes de seguir gastando tokens en una conversación.
 - Que las respuestas sean en inglés (ahora las instrucciones globales piden español).
 - Un aviso si alguna skill o configuración está en un idioma que no sea inglés.
-- Ajustar `statusline.sh` a los nombres reales del JSON de Copilot (ver [Statusline](#statusline)).
+- Mantener la integración de cuota de `statusline.py` si cambia la API interna de GitHub (ver [Statusline](#statusline)).
 - Una alerta visual en la statusline al llegar al 50% de contexto.
