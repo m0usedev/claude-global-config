@@ -41,7 +41,7 @@ from pathlib import Path
 
 import _style as style
 from _frontmatter import Frontmatter
-from _notes import Note, NoteError, find_notes, linked_names, safe_filename, within
+from _notes import Note, NoteError, body_link, find_notes, linked_names, safe_filename, uses_markdown_links, vault_of, within
 from _paths import resolve, to_stored_path
 from _systems import Instance, SystemsError, load_instance
 
@@ -126,6 +126,8 @@ class TaskBook:
         self.instance = instance
         self.root = instance.path
         self.workflow = Workflow.from_dict(instance.options["workflow"])
+        # Links in the body of the notes follow the vault's format; properties always use wikilinks
+        self.markdown = uses_markdown_links(vault_of(self.root, self.root))
 
     # Labels and folders
 
@@ -297,7 +299,7 @@ class TaskBook:
         # Write the note
         reason = reason or self.text("texts", "created_reason")
         remote_name = f"{task_id} {self.text('names', 'remote_note')}"
-        remote_link = f"[[{remote_name}|{self.text('texts', 'remote_link')}]]" if url else ""
+        remote_link = body_link(remote_name, self.text('texts', 'remote_link'), self.markdown) if url else ""
         values = {
             "id": task_id, "priority": priority, "status": status, "status_reason": reason, "personal_status": None,
             "difficulty": difficulty, "task_type": task_type, "due_date": due, "end_date": None, "created": today(),

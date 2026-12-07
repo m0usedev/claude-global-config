@@ -329,6 +329,7 @@ Más detalles:
 
 - **Dónde se activa**: los plugins se cargan con `--plugin-dir ~/.claude/systems-enabled`, que pasan `claude_setup` y el alias `claude` (paso 6 de la instalación). En la extensión de VS Code no están activos.
 - **Permisos**: cada sistema declara los suyos, y se escriben en `settings.machine.json` para la carpeta de la instancia. En `docs`, leer no pregunta y editar sí. En `tasks` y `logbook`, ninguna de las dos cosas pregunta, porque Claude las actualiza mientras trabajáis. El hook `guard` no trata las instancias como otros proyectos, así que Claude puede trabajar en ellas desde cualquier sesión.
+- **Enlaces**: en `tasks` y `logbook`, los enlaces del cuerpo de las notas siguen el formato del vault (`useMarkdownLinks` en `.obsidian/app.json`): Markdown (`[texto](Nombre%20de%20nota.md)`) o `[[wikilinks]]`. En las propiedades siempre van como `[[Nota]]`, porque es lo único que Obsidian reconoce ahí como enlace. En `docs` lo decide su opción `links`.
 - **Historial**: al instalar eliges quién lleva el git de las notas.
   - `claude-commits`: Claude hace un commit local tras cada cambio y nunca hace push.
   - `obsidian-git`: lo hace el plugin Obsidian Git.

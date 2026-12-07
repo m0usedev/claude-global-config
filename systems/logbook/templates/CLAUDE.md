@@ -24,9 +24,13 @@ Properties:
 
 Sections:
 
-1. `# $heading_day_tasks`: checklist of what to do today, by priority, with links to tasks and notes. Items carried over from the previous day point to it (`↪ … [[YYYY-MM-DD]]`).
+1. `# $heading_day_tasks`: checklist of what to do today, by priority, with links to tasks and notes. Items carried over from the previous day point to it (`↪ …` and a link to that day).
 2. `# $heading_microtasks`: one `## <title>` per small task that came up during the day, with `### $heading_definition` and `### $heading_execution`. A small task that grows becomes a task with `LOGBOOK promote`.
 3. `# $heading_journal`: timed entries (`- 14:32 — …`) about how the day goes, written by the user and by Claude.
 4. `# $heading_closing`: what was left pending when the day was closed, each item with its status and why (`- [ ] item — reason`). The next day starts from this list.
 
 Use LOGBOOK to create days, add items and entries, promote small tasks and close the day. Write free text (definitions, executions, longer journal entries) directly.
+
+### Links
+
+In the body of the notes, write links in the format the vault uses (`useMarkdownLinks` in the vault's `.obsidian/app.json`). With `true`, use Markdown links (`[text](Note%20name.md)`, `[text](#Heading%20name)`, `[text](folder/file.png)`, spaces as `%20`) and never `[[...]]`. Otherwise, use wikilinks. Properties always use `[[Note name]]`: it is the only form Obsidian treats as a link there. The scripts follow the same rule.

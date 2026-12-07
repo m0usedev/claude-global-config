@@ -37,3 +37,7 @@ Change fields with `TASKS set`, so values and links are validated. The title is 
 6. `# $heading_history`: one line per status change, written by `TASKS set-status`.
 
 Write the content of these sections directly. Use TASKS for the structure: creating tasks, statuses, fields and relations.
+
+### Links
+
+In the body of the notes, write links in the format the vault uses (`useMarkdownLinks` in the vault's `.obsidian/app.json`). With `true`, use Markdown links (`[text](Note%20name.md)`, `[text](#Heading%20name)`, `[text](folder/file.png)`, spaces as `%20`) and never `[[...]]`. Otherwise, use wikilinks. Properties always use `[[Note name]]`: it is the only form Obsidian treats as a link there. The scripts follow the same rule.
