@@ -6,6 +6,7 @@ No es un comando: lo usan los scripts de los sistemas instalables. Solo usa la l
 """
 
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -18,6 +19,11 @@ CODE_FENCE = re.compile(r"^\s*(```|~~~)")
 # Caracteres que Obsidian no admite en un nombre de nota (o que rompen los enlaces)
 INVALID_FILENAME = re.compile(r'[\\/:*?"<>|#^\[\]]')
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+# Un wikilink entero: embebido (!), nota, título y texto, para convertirlo en un enlace Markdown
+WIKILINK_PARTS = re.compile(r"(!?)\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]")
+INLINE_CODE = re.compile(r"`[^`\n]*`")
+# Tamaño de una imagen embebida (`![[foto.png|300]]`), que no es su texto
+EMBED_SIZE = re.compile(r"^\d+(x\d+)?$")
 OBSIDIAN_LINK = re.compile(r"\[[^\]]*\]\((obsidian://[^)]+)\)")
 CHECKBOX = re.compile(r"^(\s*)- \[( |x|X)\] (.*)$")
 # Caracteres que rompen el destino de un enlace Markdown; el resto (acentos incluidos) queda legible
@@ -46,14 +52,6 @@ def vault_of(path: Path, fallback: Path) -> Path:
     return fallback
 
 
-def uses_markdown_links(vault: Path) -> bool:
-    """Si el vault usa enlaces Markdown (`useMarkdownLinks` en su `.obsidian/app.json`) en vez de wikilinks."""
-    try:
-        return json.loads((vault / ".obsidian" / "app.json").read_text()).get("useMarkdownLinks") is True
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
 def wikilink(name: str, label: str = "") -> str:
     """`[[nombre]]` o `[[nombre|texto]]`. Es la única forma de enlace que Obsidian reconoce en las propiedades."""
     return f"[[{name}|{label}]]" if label and label != name else f"[[{name}]]"
@@ -64,30 +62,37 @@ def link_target(text: str) -> str:
     return "".join(LINK_TARGET_ESCAPES.get(char, char) for char in text)
 
 
-def body_link(name: str, label: str = "", markdown: bool = False) -> str:
+def relative_target(target: Path, from_note: Path) -> str:
+    """Ruta de `target` relativa a la carpeta de `from_note`, codificada como destino de un enlace Markdown."""
+    relative = Path(os.path.relpath(target, from_note.parent))
+    return "/".join(link_target(part) for part in relative.parts)
+
+
+def body_link(name: str, label: str = "") -> str:
     """
-    Enlace a una nota del mismo vault para el cuerpo de otra, en el formato del vault: wikilink o Markdown con el
-    nombre de la nota codificado (`[texto](Nombre%20de%20nota.md)`), que Obsidian resuelve por nombre.
+    Enlace Markdown estándar, para el cuerpo de una nota, a otra nota de su misma carpeta:
+    `[texto](Nombre%20de%20nota.md)`. Para una nota de otra carpeta, `note_link`, que calcula la ruta relativa.
     """
-    if not markdown:
-        return wikilink(name, label)
     return f"[{label or name}]({link_target(name)}.md)"
 
 
-def heading_link(heading: str, markdown: bool = False) -> str:
-    """Enlace a un título de la misma nota, en el formato del vault: `[[#Título|Título]]` o `[Título](#Título)`."""
-    return f"[{heading}](#{link_target(heading)})" if markdown else f"[[#{heading}|{heading}]]"
+def heading_link(heading: str) -> str:
+    """Enlace Markdown a un título de la misma nota: `[Título](#Título)`."""
+    return f"[{heading}](#{link_target(heading)})"
 
 
 def note_link(target: Path, from_note: Path, target_vault: Path, from_vault: Path, label: str = "",
-              markdown: bool = False) -> str:
+              in_property: bool = False) -> str:
     """
-    Enlace a una nota desde otra. En el mismo vault, un wikilink (`[[nombre]]`), que Obsidian mantiene al renombrar,
-    o un enlace Markdown con `markdown` (para el cuerpo de las notas de un vault con `useMarkdownLinks`).
-    Entre vaults distintos, un enlace obsidian:// con el nombre de la carpeta del vault y la ruta de la nota dentro de él.
+    Enlace a una nota desde otra. En el mismo vault, un enlace Markdown estándar con la ruta relativa
+    (`[nombre](../Carpeta/Nombre%20de%20nota.md)`), o un wikilink (`[[nombre]]`) con `in_property`, porque en las
+    propiedades Obsidian solo reconoce esa forma. Entre vaults distintos, un enlace obsidian:// con el nombre de la
+    carpeta del vault y la ruta de la nota dentro de él: en Obsidian, una ruta relativa no sale del vault.
     """
     if target_vault == from_vault:
-        return body_link(target.stem, label, markdown)
+        if in_property:
+            return wikilink(target.stem, label)
+        return f"[{label or target.stem}]({relative_target(target, from_note)})"
     relative = target.relative_to(target_vault).with_suffix("")
     url = f"obsidian://open?vault={quote(target_vault.name)}&file={quote(str(relative))}"
     return f"[{label or target.stem}]({url})"
@@ -101,6 +106,117 @@ def linked_names(text: str) -> list[str]:
         if file:
             names.append(Path(unquote(file)).name)
     return names
+
+
+# --- Paso de wikilinks a enlaces Markdown ---------------------------------------------------------
+
+def vault_files(vault: Path) -> dict[str, list[Path]]:
+    """Archivos del vault por nombre en minúsculas (`nota.md`, `foto.png`), sin carpetas ocultas. Sirve para resolver
+    un wikilink como lo hace Obsidian, que busca por nombre en todo el vault."""
+    index: dict[str, list[Path]] = {}
+    for path in sorted(vault.rglob("*")):
+        if path.is_file() and not any(part.startswith(".") for part in path.relative_to(vault).parts):
+            index.setdefault(path.name.lower(), []).append(path)
+    return index
+
+
+def resolve_wikilink(name: str, vault: Path, index: dict[str, list[Path]]) -> Path | None:
+    """El archivo al que apunta el nombre de un wikilink (`nota`, `carpeta/nota`, `foto.png`), o None si no existe o
+    si hay varios archivos con ese nombre en el vault."""
+    for candidate in (vault / name, vault / f"{name}.md"):
+        if candidate.is_file():
+            return candidate
+    file_name = Path(name).name.lower()
+    matches = index.get(file_name) or index.get(f"{file_name}.md") or []
+    return matches[0] if len(matches) == 1 else None
+
+
+def wikilinks_to_markdown(text: str, note_path: Path, vault: Path,
+                          index: dict[str, list[Path]]) -> tuple[str, list[str]]:
+    """
+    El texto de una nota con los wikilinks de su cuerpo convertidos en enlaces Markdown estándar con ruta relativa:
+    `[[nota]]`, `[[nota#Título|texto]]`, `[[#Título]]` y los embebidos (`![[foto.png]]`). No toca las propiedades,
+    donde Obsidian solo reconoce `[[...]]`, ni el código. Devuelve el texto y los wikilinks que no se pudieron
+    resolver (nota inexistente o con el nombre repetido en el vault), que se quedan como estaban.
+    """
+    unresolved: list[str] = []
+
+    def convert(match: re.Match) -> str:
+        embed, name, heading, label = match.group(1), match.group(2).strip(), match.group(3), match.group(4)
+        anchor = f"#{link_target(heading.strip())}" if heading else ""
+        if embed and label and EMBED_SIZE.match(label.strip()):
+            label = None
+        if not name:
+            return f"{embed}[{label or (heading or '').strip()}]({anchor})"
+        target = resolve_wikilink(name, vault, index)
+        if target is None:
+            unresolved.append(match.group(0))
+            return match.group(0)
+        shown = label or (Path(name).name if target.suffix != ".md" else Path(name).name.removesuffix(".md"))
+        return f"{embed}[{shown}]({relative_target(target, note_path)}{anchor})"
+
+    def convert_line(line: str) -> str:
+        parts, last = [], 0
+        for code in INLINE_CODE.finditer(line):
+            parts.append(WIKILINK_PARTS.sub(convert, line[last:code.start()]))
+            parts.append(code.group(0))
+            last = code.end()
+        parts.append(WIKILINK_PARTS.sub(convert, line[last:]))
+        return "".join(parts)
+
+    lines = text.split("\n")
+    start = 0
+    if lines and lines[0].strip() == "---":
+        closing = next((index for index, line in enumerate(lines[1:], start=1) if line.strip() == "---"), None)
+        start = closing + 1 if closing is not None else 0
+    in_code = False
+    for position in range(start, len(lines)):
+        if CODE_FENCE.match(lines[position]):
+            in_code = not in_code
+        elif not in_code and "[[" in lines[position]:
+            lines[position] = convert_line(lines[position])
+    return "\n".join(lines), unresolved
+
+
+def convert_notes_wikilinks(notes: list[Path], vault: Path,
+                            dry_run: bool = False) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """
+    Convierte los wikilinks del cuerpo de varias notas en enlaces Markdown estándar (ver `wikilinks_to_markdown`).
+    Devuelve las notas que cambian y los wikilinks que se quedan sin convertir, con su nota. Con `dry_run` no escribe.
+    """
+    index = vault_files(vault)
+    changed: list[Path] = []
+    unresolved: list[tuple[Path, str]] = []
+    for note in notes:
+        text = note.read_text()
+        if "[[" not in text:
+            continue
+        converted, missing = wikilinks_to_markdown(text, note, vault, index)
+        unresolved += [(note, link) for link in missing]
+        if converted != text:
+            changed.append(note)
+            if not dry_run:
+                note.write_text(converted)
+    return changed, unresolved
+
+
+def obsidian_markdown_links(vault: Path) -> dict | None:
+    """
+    La configuración de Obsidian del vault (`.obsidian/app.json`) con los enlaces nuevos en Markdown estándar y ruta
+    relativa (`useMarkdownLinks` y `newLinkFormat: relative`), para que Obsidian los cree igual que los sistemas.
+    None si ya estaba así o si la carpeta no es un vault de Obsidian.
+    """
+    settings_dir = vault / ".obsidian"
+    if not settings_dir.is_dir():
+        return None
+    try:
+        settings = json.loads((settings_dir / "app.json").read_text())
+    except (OSError, ValueError):
+        settings = {}
+    wanted = {"useMarkdownLinks": True, "newLinkFormat": "relative"}
+    if all(settings.get(key) == value for key, value in wanted.items()):
+        return None
+    return {**settings, **wanted}
 
 
 # --- Notas ------------------------------------------------------------------------------------

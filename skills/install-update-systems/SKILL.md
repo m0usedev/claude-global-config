@@ -32,7 +32,7 @@ It's written `SYSTEMS` below. Talk to the user in their language. Before any ste
    - **Where**:
      - A new folder (`--new`).
      - An existing folder (`--adopt`).
-     - The folder or vault of another installed system, so their notes link to each other with normal Obsidian links (`--adopt` there). For tasks and logbook, recommend the same folder: the logbook then links the tasks worked on each day. In separate vaults the links still work, as `obsidian://` links.
+     - The folder or vault of another installed system, so their notes link to each other with standard Markdown links and relative paths (`--adopt` there). For tasks and logbook, recommend the same folder: the logbook then links the tasks worked on each day. In separate vaults the links still work, as `obsidian://` links.
 
      The tool refuses folders inside `~/.copilot`.
    - **Description**: short and optional, for example "work" or "personal".
