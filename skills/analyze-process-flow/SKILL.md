@@ -1,0 +1,70 @@
+---
+name: analyze-process-flow
+description: Analyze end to end how a process, function, endpoint or job works across every project it touches (front ends, back ends, databases, configuration, jobs, queues) and write an analysis document, with a summary and a sequence table, then the process cycle told in execution order with where each piece of code lives. Use when the user wants to understand how something works from start to finish, asks for an analysis or the end-to-end flow of a feature or process, or needs the analysis that comes before an evolutivo (a change to an existing process, see evolve-process-flow).
+---
+
+# Analyze a process end to end
+
+Goal: a document that lets the user follow a process from its entry point to its end, in the order things happen, always knowing where they are and where the code is. Every statement comes from code you read. Talk to the user in their language.
+
+Files of this skill:
+- `references/writing-rules.md`: how to write the document. Read it before writing.
+- `templates/analysis.md`: the document template.
+
+## Modes
+
+- **Plain analysis**: the user wants to understand how something works. Show only the code that is essential. The document goes to the documentation vault.
+- **Analysis for an evolutivo**: the analysis comes before a change to the process. Ask in one line what change is planned. Besides the essential code, show the code of the parts the change may affect or that are critical for it. The document goes to the evolutivo's folder (the task's folder), where the evolutivo documents will live.
+
+If the request doesn't make the mode clear, ask at the start.
+
+## 1. Understand the request
+
+- Which process, where it starts (a screen, an endpoint, a job, a function), what the user wants to know, and the mode.
+- If there is a task in the tasks system, read it: `python3 ~/.claude/systems/tasks/scripts/tasks.py show <ref> --json`, then the note.
+- If an analysis of the same process already exists, update it instead of writing a duplicate: refresh its analysis data, rewrite the sections whose code changed, and tell the user what changes before saving.
+
+## 2. Find the projects
+
+- The current project and the projects of the workspace (`manage_workspace projects`, or `~/.claude/workspace.machine.json`).
+- Other projects follow "Working across projects" in the global `CLAUDE.md`: read their rules first and stay read-only.
+- A project that isn't on this machine: if it is on GitHub, make a shallow clone in the scratchpad and treat it as read-only reference. Otherwise record it as a gap and ask the user.
+- Record the branch and short commit of each project for the analysis data (`git -C <project> rev-parse --abbrev-ref HEAD`, `git -C <project> rev-parse --short HEAD`), following the git-usage-rules skill.
+
+## 3. Trace the flow
+
+Follow the real calls from the entry point: front end → HTTP call → endpoint in the back end (search for the route in the other project) → services → database (models, queries, migrations) → configuration (which keys are read) → queues, jobs, events → the response back to the caller.
+
+- Read the code. Don't infer behavior from names.
+- When the flow crosses many files, an Explore agent can locate the code. Read the parts you will write about yourself.
+- Note what you can't verify (a project that isn't available, configuration that lives on a server, the real data of a table) for the "Puntos no verificados" section.
+- In evolutivo mode, note the parts the planned change may affect or that are critical for it: they get more code in the document.
+
+## 4. Confirm the skeleton
+
+Before writing the details, show the user:
+- The sequence table: the sequences in order, one line each.
+- The projects, databases and tables or collections involved.
+
+The user corrects the scope here. Don't write the document until they agree.
+
+## 5. Write the document
+
+Use `templates/analysis.md` and follow `references/writing-rules.md`. Write in the destination's language (the `language` of the vault or the instance), or in the user's language if there is none. If the destination's conventions use frontmatter, add it following them.
+
+## 6. Save it
+
+**Plain analysis**: in the documentation vault. Check which systems are installed with `python3 ~/.claude/scripts-tools/internal/systems.py status --json`.
+- With the docs system, follow the docs:docs skill: read the vault's index, propose the title and folder following its conventions, ask permission for the edit, use standard Markdown links, update the index if the structure changes, and snapshot if its history is `claude-commits`.
+- File name: `Análisis - <proceso>.md`.
+- Without the docs system, ask the user where to save it.
+
+**Analysis for an evolutivo**: in the evolutivo's folder.
+- With a task: its folder, next to the note (`Tareas/<id> <title>/`; the path comes from `tasks.py show <ref> --json`).
+- Without a task: offer to create one with the tasks:new skill (type `evolutivo` if the instance has it). Without the tasks system, ask for the folder.
+- Snapshot if the instance's history is `claude-commits`: `python3 ~/.claude/scripts-tools/internal/systems.py snapshot tasks -m "<id>: análisis de <proceso>"`.
+- The task note's analysis section belongs to the user: don't edit it. Offer to link the document from it.
+
+## 7. Close
+
+Give the path of the document and list what was left unverified. In evolutivo mode, the next step is the evolve-process-flow skill.

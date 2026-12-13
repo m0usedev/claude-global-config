@@ -33,4 +33,4 @@ Use LOGBOOK to create days, add items and entries, promote small tasks and close
 
 ### Links
 
-In the body of the notes, write links in the format the vault uses (`useMarkdownLinks` in the vault's `.obsidian/app.json`). With `true`, use Markdown links (`[text](Note%20name.md)`, `[text](#Heading%20name)`, `[text](folder/file.png)`, spaces as `%20`) and never `[[...]]`. Otherwise, use wikilinks. Properties always use `[[Note name]]`: it is the only form Obsidian treats as a link there. The scripts follow the same rule.
+In the body of the notes, write standard Markdown links with the path relative to the current note, spaces as `%20`: `[text](../Folder/Note%20name.md)`, `[text](#Heading%20name)`, `[text](folder/file.png)`. Never `[[...]]` in the body: every system follows the same rule. Properties are the only exception and always use `[[Note name]]`, because it is the only form Obsidian treats as a link there. The scripts follow the same rule.

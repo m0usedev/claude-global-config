@@ -36,8 +36,8 @@ from pathlib import Path
 import _style as style
 import _systems
 from _frontmatter import Frontmatter
-from _notes import (CHECKBOX, Note, NoteError, body_link, checkboxes, find_notes, heading_link, linked_names,
-                    note_link, uses_markdown_links, vault_of)
+from _notes import (CHECKBOX, Note, NoteError, checkboxes, find_notes, heading_link, linked_names,
+                    note_link, vault_of)
 from _paths import to_stored_path
 from _systems import Instance, SystemsError, load_instance
 
@@ -47,7 +47,7 @@ FILE_CLASS = "fileClass"
 DAY_FIELDS = ("date", "summary", "content", "tasks", "projects", "closed")
 PROPERTY_TYPES = {"date": "date", "content": "multitext", "tasks": "multitext", "projects": "multitext", "closed": "checkbox"}
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-# Marker added to an item carried over from a previous day: `↪ pending from [[2026-11-22]]` (or a Markdown link)
+# Marker added to an item carried over from a previous day: `↪ pending from [2026-11-22](../11/2026-11-22.md)`
 CARRY_MARK = re.compile(r"\s*↪ .*$")
 
 
@@ -70,8 +70,6 @@ class Logbook:
         self.instance = instance
         self.root = instance.path
         self.vault = vault_of(self.root, self.root)
-        # Links in the body of the notes follow the vault's format; properties always use wikilinks
-        self.markdown = uses_markdown_links(self.vault)
 
     def field(self, key: str) -> str:
         return self.instance.label("fields", key)
@@ -112,7 +110,7 @@ class Logbook:
                 f"# {self.heading('closing')}", ""]
         return Note(self.day_path(day), frontmatter, "\n".join(body))
 
-    def carry_over(self, previous: Note, previous_day: date) -> list[str]:
+    def carry_over(self, previous: Note, previous_day: date, day: date) -> list[str]:
         """
         Items left from the previous day: the pending list of its closing or, if it wasn't closed, its unticked
         checklist items. Each one points to the day it comes from (only the latest one, not the whole chain).
@@ -121,7 +119,8 @@ class Logbook:
         section = self.heading("closing") if closed else self.heading("day_tasks")
         if not previous.has_section(section, level=1):
             return []
-        mark = f" ↪ {self.text('texts', 'carried')} {body_link(previous_day.isoformat(), markdown=self.markdown)}"
+        link = note_link(previous.path, self.day_path(day), self.vault, self.vault, previous_day.isoformat())
+        mark = f" ↪ {self.text('texts', 'carried')} {link}"
         return [f"- [ ] {CARRY_MARK.sub('', text)}{mark}"
                 for ticked, text, indent in checkboxes(previous.section(section, level=1)) if not ticked and indent == 0]
 
@@ -139,7 +138,7 @@ class Logbook:
                                 "closed": closed, "unticked": len(pending)}
         if path.exists():
             return Note.read(path), info
-        carried = self.carry_over(previous[1], previous[0]) if previous else []
+        carried = self.carry_over(previous[1], previous[0], day) if previous else []
         note = self.new_day(day, carried)
         note.save()
         info.update(created=True, carried=carried)
@@ -172,8 +171,9 @@ class Logbook:
                 "projects_folder": str(tasks.path / tasks.label("folders", "projects"))}
 
     def link_to(self, target: Path, target_vault: Path, from_note: Note, in_body: bool = False) -> str:
-        """Link for a property (always a wikilink in the same vault) or, with `in_body`, in the vault's format."""
-        return note_link(target, from_note.path, target_vault, self.vault, markdown=in_body and self.markdown)
+        """Link for a property (a wikilink in the same vault) or, with `in_body`, a standard Markdown link with the
+        path relative to the note."""
+        return note_link(target, from_note.path, target_vault, self.vault, in_property=not in_body)
 
     def add_task_links(self, note: Note, task: dict) -> str:
         """Adds the task (and its projects) to the day's properties. Returns the link to use in the text."""
@@ -212,7 +212,7 @@ class Logbook:
         """A small task: an item in the checklist that points to its own section with its definition and execution."""
         if note.has_section(title, level=2):
             raise LogbookError(f"there is already a small task called '{title}' today")
-        note.append_to_section(self.heading("day_tasks"), [f"- [ ] {heading_link(title, self.markdown)}"], level=1)
+        note.append_to_section(self.heading("day_tasks"), [f"- [ ] {heading_link(title)}"], level=1)
         definition_block = [f"### {self.heading('definition')}", "", *([definition.strip(), ""] if definition.strip() else [])]
         content = "\n".join([*definition_block, f"### {self.heading('execution')}"])
         note.append_section(title, level=2, content=content, after=self.heading("microtasks"))
@@ -243,8 +243,8 @@ class Logbook:
             task_note.save()
 
         link = self.add_task_links(note, task)
-        # The checklist item may have been written in either format (the vault's setting may have changed since)
-        for small_task_link in (heading_link(title, markdown=True), heading_link(title, markdown=False)):
+        # The checklist item may still be a wikilink, written before the logbook used only Markdown links
+        for small_task_link in (heading_link(title), f"[[#{title}|{title}]]"):
             note.body = note.body.replace(small_task_link, link)
         start, _ = note.section_range(title, level=2)
         lines = note.body.split("\n")

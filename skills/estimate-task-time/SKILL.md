@@ -14,6 +14,7 @@ This skill only reads. Don't edit the task note, the project or any system insta
 Sources, from most to least reliable:
 
 1. **The user's own analysis**: what they wrote in their message, or an analysis section in the task note (approach, steps, affected parts, risks). If it is a minimally valid analysis, it wins over the task description: the user knows the real scope better than whoever wrote the task.
+   - If the task's folder holds an evolutivo of the evolve-process-flow skill (`Evolutivo - <nombre>.md`, with its analysis, change log and memory), it is the most complete analysis there is: the user designed and approved it. Estimate from it, above the note's analysis section.
 2. **The task description**: the message or the note (title, description, acceptance criteria, linked issues).
 3. **Your own analysis** of the project (step 2).
 
@@ -24,6 +25,7 @@ When the analysis and the description disagree, estimate from the analysis and p
 - An `obsidian://open?vault=<name>&file=<path>` URL: URL-decode it, find the vault among the instances listed by `python3 ~/.claude/scripts-tools/internal/systems.py status --json` (the vault name is its folder name), and read `<vault>/<path>` (add `.md` if missing). `obsidian://open?path=<absolute path>` points directly to the file.
 - A web URL (an issue, a ticket): `gh issue view` / `gh pr view` for GitHub, or fetch the page. If it needs a login you don't have, ask the user to paste the content.
 - Follow the links in the note that look relevant (parent task, spec, related notes), not all of them.
+- Look at the other files in the task's folder: design documents such as an analysis or an evolutivo live there, next to the note.
 
 If what you have is too vague to estimate (you can't tell what "done" means), ask at most two short questions. Otherwise estimate with explicit assumptions instead of asking.
 
@@ -37,6 +39,13 @@ Look at the code the task touches, read-only and in proportion to the task: a sm
 - Unknowns: things you couldn't verify. Each one adds risk.
 
 If the task belongs to another project, follow the "Working across projects" rules of the global `CLAUDE.md`: read its rules and stay read-only.
+
+**With an evolutivo**, size the work from its documents and check the code only where they leave doubts:
+- The sequences by suffix: `(modificado)`, `(reemplazado)`, `(nuevo)` and `(eliminado)` carry work; `(sin afectar)` doesn't.
+- The peripheral processes in scope, each like one more changed sequence.
+- The steps to apply: who does each one (`Claude` or `Copilot`, `Tú`, `Juntos`), the ⏸ sync points (waiting on the user or on others, which adds calendar time more than effort) and the check steps.
+- The change log: how many configuration and database changes, and in how many environments, since each environment is a separate application and verification.
+- How far the design is: rows still `Pendiente`, `En debate` or `Por aclarar` mean design work left (count it in the analysis phase) and more uncertainty. Steps already ticked are done work: estimate only what is left, and say so.
 
 ## 3. Look in the installed systems
 
