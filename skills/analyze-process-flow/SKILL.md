@@ -5,7 +5,7 @@ description: Analyze end to end how a process, function, endpoint or job works a
 
 # Analyze a process end to end
 
-Goal: a document that lets the user follow a process from its entry point to its end, in the order things happen, always knowing where they are and where the code is. Every statement comes from code you read. Talk to the user in their language.
+Goal: a document that lets the user follow a process from its entry point to its end, in the order things happen, always knowing where they are and where the code is. Ground each verified statement in code or other evidence you inspected, and distinguish source code from what is deployed or observed at runtime. Talk to the user in their language.
 
 Files of this skill:
 - `references/writing-rules.md`: how to write the document. Read it before writing.
@@ -37,7 +37,8 @@ Follow the real calls from the entry point: front end → HTTP call → endpoint
 
 - Read the code. Don't infer behavior from names.
 - When the flow crosses many files, an Explore agent can locate the code. Read the parts you will write about yourself.
-- Note what you can't verify (a project that isn't available, configuration that lives on a server, the real data of a table) for the "Puntos no verificados" section.
+- If a missing piece could change a conclusion or the evolutivo scope, ask the user as soon as you identify it. List the exact query key, configuration, caller, job, or other artifact you need, the relevant environment or version, and what it will verify. Reuse an existing copy if the user confirms it matches the active version. Ask for the smallest useful evidence, such as the active SQL or a sanitized payload, never credentials or personal data.
+- Continue tracing what you can independently. Read and incorporate the evidence the user provides before saving the analysis as complete. If evidence is still missing after the skeleton is agreed, ask for it before saving. If the user cannot provide it, save or close with that material gap only when the user agrees; explain its impact in "Puntos no verificados". Do not treat an accepted input as proof that the caller sends it, or a candidate query as proof that it is deployed.
 - In evolutivo mode, note the parts the planned change may affect or that are critical for it: they get more code in the document.
 
 ## 4. Confirm the skeleton

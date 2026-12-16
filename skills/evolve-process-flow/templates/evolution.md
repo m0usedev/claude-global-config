@@ -5,6 +5,19 @@
 - Fecha: <YYYY-MM-DD>
 - Proyectos y rama de trabajo: <proyecto> (`<rama>`), <proyecto> (`<rama>`)
 
+## Alcance del evolutivo
+
+**Estado:** Provisional.
+
+<!-- One row per component that requires a change. Adapt the columns when useful (for example, Red e infraestructura).
+     For multiple points in a cell, use "- " for each point and separate them with <br>; keep the Markdown row on one source line.
+     Use "Sin cambios" for a confirmed absence of changes and "Por confirmar" for unknowns.
+     List important components reused unchanged and exclusions below the table when useful. -->
+
+| Componente | Código | Configuración | BD y consultas |
+|---|---|---|---|
+| API de ejemplo | - Añadir un endpoint.<br>- Validar los datos recibidos. | Sin cambios. | - Añadir una columna a la tabla del componente.<br>- Actualizar la consulta de lectura. |
+
 ## Resumen del proceso
 
 <!-- Paragraph 1: what the evolutivo wants to achieve and why. -->
