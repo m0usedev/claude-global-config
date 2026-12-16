@@ -45,7 +45,12 @@ If the instance's history is `claude-commits`, snapshot after each saved change:
    - The user reviews and approves every change to the analysis.
 3. **Is the analysis current?** Compare the commits in its analysis data with the current ones of each project (`git -C <project> log --oneline <commit>..HEAD -- <files the analysis cites>`, following git-usage-rules). If those files changed, tell the user and bring the analysis up to date, with their approval, before going on.
 4. **Understand the evolutivo**: what is wanted, why, acceptance criteria and constraints (compatibility, what happens to existing data, deadlines). Ask only what is missing.
-5. **Skeleton**: create the evolutivo document from `templates/evolution.md` with the header, the summary with the table (every row `Pendiente`), one section per sequence of the analysis with its original title and in the same order, and the empty peripheral and steps sections. Create the memory from `templates/memory.md`.
+5. **Scope at a glance.** Add this section just after the document header and before the process summary. Use a table with one row per component that requires a change: a project, application, API, database, external system or infrastructure component.
+   - Start with **Component**, **Code**, **Configuration** and **Database and queries**. Adapt the columns to the work: for example, add **Network and infrastructure** when domains, DNS, IP addresses, firewalls or certificates need to be reviewed or applied separately.
+   - When a cell has several points, start each one with `- ` and separate the points with `<br>` so they appear on their own lines without breaking the Markdown table row. Do not use `<ul>` or `<li>` or run the points together with commas or semicolons. Preserve that separation in the user preview, including in the terminal.
+   - Name what is added, changed or removed and where: code or endpoints, configuration keys, tables and columns, migration scripts, or new or updated queries. For a remote query, give its key, where it is published and which component uses it. Do not list the same change in multiple cells. Use “No changes” for a confirmed absence of changes and “To confirm” when information is missing. Where useful, list important components reused unchanged and exclusions below the table.
+   - Present the scope as provisional at the start. Update it alongside decisions that change it, and show the text before saving it. Link to the design and change log where relevant; do not copy SQL, application steps or rollback instructions into the scope.
+6. **Skeleton**: create the evolutivo document from `templates/evolution.md` with the header, the provisional scope, the summary with the table (every row `Pendiente`), one section per sequence of the analysis with its original title and in the same order, and the empty peripheral and steps sections. Create the memory from `templates/memory.md`.
 
 ## Phase B: design, sequence by sequence
 
@@ -53,7 +58,7 @@ If the instance's history is `claude-commits`, snapshot after each saved change:
    1. The current situation in two to four lines, with a link to its section of the analysis.
    2. Your proposal: what is changed, removed or added, where and why; alternatives only when there really are some, with their pros and cons; and a recommendation. Take into account what the user wrote in the task note's analysis section, and say so when your proposal differs from it. If the sequence is not affected, say why in one line.
    3. Discuss it with the user: their ideas and doubts. If an external piece of data or decision is missing, the state is `Por aclarar`, with the question written in the section.
-   4. Once the how is decided, show the preview: the section as it will be (title with its suffix), its table row, and what it adds to the change log. Write it after the user approves.
+   4. Once the how is decided, show the preview: the section as it will be (title with its suffix), its sequence table row, and any changes to the scope or change log. Write it after the user approves.
    5. **Detect peripheral processes**: if the decision touches something shared (a table, a field, a DTO, an endpoint, an event, a configuration key, a shared function), search the workspace projects for who else uses it, and note in the memory only the candidates with a concrete reason. Don't stop the user with them: they are evaluated in phase C. Exception: if one calls into question the decision just taken, tell the user right away.
 2. New sequences go in their place within the order.
 3. Steps to apply that come out of a decision are noted in the memory. The ordered list is written in phase D, when all the decisions are known.
@@ -81,6 +86,7 @@ Verdicts in the peripheral table: `Afectado`, `A estudiar` and `Descartado` (aft
 ## Phase D: close the design
 
 1. Check that nothing is left in `Pendiente`, `En debate` or `Por aclarar`; that the peripheral processes are evaluated and the ones in scope are designed; that every change outside the code has its change log entry; and that every step of the user has its sync point.
+   - Check the scope against the approved sequences, peripheral processes and change log. Resolve any “To confirm” items and present the final table for approval before closing the design. Mark the scope as approved once the user confirms it.
 2. Write the ordered list of steps and complete the change log, and get the user's approval.
 3. If there is a task, bring its note in line with "The task note": offer to add the links and the milestones. The note's analysis section belongs to the user: don't touch it without their OK.
 
