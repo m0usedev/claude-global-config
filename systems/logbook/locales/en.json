@@ -6,6 +6,7 @@
       "content": "content",
       "tasks": "tasks",
       "projects": "projects",
+      "contacts": "contacts",
       "closed": "closed"
     },
     "values": {

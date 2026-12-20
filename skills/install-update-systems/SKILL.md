@@ -32,7 +32,7 @@ It's written `SYSTEMS` below. Talk to the user in their language. Before any ste
    - **Where**:
      - A new folder (`--new`).
      - An existing folder (`--adopt`).
-     - The folder or vault of another installed system, so their notes link to each other with standard Markdown links and relative paths (`--adopt` there). For tasks and logbook, recommend the same folder: the logbook then links the tasks worked on each day. In separate vaults the links still work, as `obsidian://` links.
+     - The folder or vault of another installed system, so their notes link to each other with standard Markdown links and relative paths (`--adopt` there). Recommend one folder for docs, tasks and logbook: the logbook links the tasks worked on each day, and the three share the catalogs (projects, technologies, contacts...). Each system keeps its own folders inside, and docs asks before editing only in its own (`edit_paths`). Systems in the same folder share its git, so they need the same `history` and `timezone` options: `install` refuses a different value, and `configure` changes them in every system of the folder. In separate vaults the links still work, as `obsidian://` links, but the catalogs aren't shared.
 
      The tool refuses folders inside `~/.copilot`.
    - **Description**: short and optional, for example "work" or "personal".
@@ -45,6 +45,7 @@ It's written `SYSTEMS` below. Talk to the user in their language. Before any ste
      - `list` options (priorities, task types, areas…): show the default list and let the user accept it or change it. Pass it comma separated: `--option priorities="low,medium,high"`. With `allow_empty`, an empty list means free text.
      - `workflow` options: show each preset with its statuses (`language_defaults.<language>.workflows`). For a custom one, agree the statuses, the initial and final ones and the allowed changes with the user. Write them as JSON in the scratchpad (`mode` flow or free, `states`, `initial`, `final`, `transitions`: status → list of statuses) and pass `--option workflow=@<file>`.
      - `text` options: free text, for example the prefix of local ids.
+     - `timezone`: the time zone of the dates written in the notes (IANA name, `Europe/Madrid`). The default is this machine's; propose it, and ask only if the vault is shared with machines in another zone or the machine's zone is wrong (a WSL or a server in UTC). It must be the same in every system of the folder.
 
      Accepting every default is a valid answer: offer it as the first option.
 4. Run `SYSTEMS install <id> --path <path> --new|--adopt [--description ...] --option key=value ... --dry-run`. Explain the planned changes in plain words and ask for confirmation.

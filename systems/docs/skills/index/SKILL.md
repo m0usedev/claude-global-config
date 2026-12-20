@@ -1,41 +1,56 @@
 ---
 name: index
-description: Build or refresh the index of a documentation vault, the docs section of <vault>/.claude/CLAUDE.md that tells Copilot how the vault is organized, where each topic lives and which conventions its notes follow. Use right after the docs system is installed on a vault, when the index says it isn't built yet, or after the vault's structure changed.
+description: Build, refresh or review the indexes and catalogs of a documentation vault - the index_docs_g_<n>.md of each group (folder) of notes, their descriptions and introductions, and the shared catalogs (projects, technologies...). Use right after the docs system is installed or migrated on a vault, when DOCS check reports stale indexes, missing descriptions or notes changed by hand, after the user reorganised folders in Obsidian, or when the user asks to review the organisation of their docs.
 ---
 
-# Index of a documentation vault
+# Indexes and catalogs of a documentation vault
 
-The index lets Copilot find things in the vault without exploring it every time. It is loaded as context, so keep it short and accurate.
+Each group (folder) of the docs folder has an index, `index_docs_g_<n>.md`. It is how Copilot finds things without opening every note, so it must be accurate. The script generates the mechanical part; you write what needs judgment.
+
+`DOCS` is `python3 ~/.copilot/systems/docs/scripts/docs.py` and `NOTES` is `python3 ~/.copilot/scripts-tools/internal/notes.py`. Add `--path <vault>` to DOCS when there are several vaults.
+
+| Part of an index | Who writes it |
+|---|---|
+| Metadata: `id`, `group`, `path`, parent, `content`, `subgroups`, dates | DOCS |
+| Generated block (`<!-- docs:index:start -->` … `end`): tables of subgroups, notes and other files with their descriptions | DOCS, from the `description` of each note and subgroup index |
+| `description` of the group | You: `DOCS set <index> description="..."` |
+| Introduction (between the title and the generated block): what the group holds and how it is organised | You, with Edit |
+| Description of a non-Markdown file (image, PDF...) | You, in its row of the "other files" table: DOCS keeps it |
 
 ## 1. Locate the vault
 
-Take the path from the session context or from `python3 ~/.copilot/scripts-tools/internal/systems.py status docs --json`. If there are several vaults and the user didn't say which, ask.
+Take the path from the session context or from `python3 ~/.copilot/scripts-tools/internal/systems.py status docs --json`. If there are several vaults and the user didn't say which, ask. Read the docs section of `<vault>/.claude/CLAUDE.md`.
 
-## 2. Explore
+## 2. See what needs work
 
-- List the folders up to three levels deep and count the notes in each one. Skip `.obsidian/`, `.trash/`, `.git/` and `.claude/`.
-- Read the titles in each main folder and open two or three notes per folder to learn what they cover.
-- Note the conventions: file naming, frontmatter fields, tags, link style, templates folder, attachments folder (`.obsidian/app.json`), index notes or MOCs.
-- In a large vault, sample: the goal is a map, not a summary of every note.
+```bash
+DOCS check
+```
 
-## 3. Write the index
+It lists folders without an index, indexes and notes without a description, stale indexes, catalog terms without a description, and files changed outside the scripts.
 
-Write it in English. Note and folder names stay as they are. Replace only the `### Index` part inside the docs section, between `<!-- system:docs:start -->` and `<!-- system:docs:end -->`, and keep the header lines above it. Never change anything outside that section: other systems and the user may have their own content in the same file.
+## 3. Fix it
 
-Content, in this order and under about 80 lines:
+1. `DOCS index --all` creates the missing indexes and regenerates every generated block. It never touches the introductions.
+2. For each group without a `description`: look at its notes (`NOTES meta <folder> --fields description`) and write one line that says what the group holds. Show the user the proposed descriptions, then set them with `DOCS set`.
+3. For each note without a `description` or `type`: read its metadata, and its body only if needed, and propose them. Group the proposals per folder so the user approves them in one go.
+4. Write or update the introduction of a group when it is new or its scope changed. Keep it short: two to five lines.
+5. Notes edited by hand: review them as the docs:docs skill says ("Review notes edited outside Copilot"): `DOCS changes` shows only what changed; check metadata, atomization, links and group; propose; then `DOCS touch <note>`.
+6. Catalogs: `NOTES catalog check` lists catalogs and terms without a description, terms without an id (created by hand: `NOTES catalog refresh` gives them id and dates) and aliases used by two terms. Propose the descriptions and set them with `NOTES catalog set <Catalog> <term> description="..."`.
 
-1. **Purpose**: what this vault documents, in one or two lines.
-2. **Structure**: the folder tree, two or three levels, with what each folder holds.
-3. **Where to find**: a table mapping the main topics to their folders or notes.
-4. **Conventions**: naming, frontmatter, tags, links, attachments, templates. For links, write that the vault uses standard Markdown links with paths relative to the note; if some notes still use `[[wikilinks]]`, say so.
-5. **Entry points**: index notes or MOCs, if there are any.
+Every edit in the vault needs the user's approval: show what you will write before writing it.
 
-Editing `.claude/CLAUDE.md` is an edit in the vault: show the user the proposed index first, then write it (the harness asks for permission).
+## 4. Review the organisation (when the user asks)
 
-## 4. Save
+- Groups with a single note, or with notes that don't share a strong link: propose moving the notes (`DOCS move`), merging the group into another (`DOCS group-merge`) or moving it under a better parent (`DOCS group-move`). Run them with `--dry-run` first.
+- Notes that mix topics, or sections repeated across notes: apply the atomization rule of the docs:docs skill.
+- Names that don't describe the content: propose a better one (`DOCS move <note> --to <same group> --name <new>`, or `DOCS group-move <group> --name <new>` for a group).
+- Values written in different ways for the same thing (Java / java / JDK): keep one term and make the others its aliases (`NOTES catalog set <Catalog> <term> aliases=...`, or `NOTES catalog rename`, which keeps the old name as an alias).
+
+## 5. Save
 
 If the vault's `history` option is `claude-commits`:
 
 ```bash
-python3 ~/.copilot/scripts-tools/internal/systems.py snapshot docs --path <vault> -m "<index updated, in the vault's language>"
+python3 ~/.copilot/scripts-tools/internal/systems.py snapshot docs --path <vault> -m "<what changed, in the vault's language>"
 ```

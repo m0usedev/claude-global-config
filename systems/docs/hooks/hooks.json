@@ -1,5 +1,5 @@
 {
-  "description": "Tells Copilot where the documentation vaults of this machine are",
+  "description": "Tells Copilot where the documentation vaults are and whether something needs review, and keeps the dates of the notes Copilot edits",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,6 +7,27 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.copilot/scripts-tools/internal/systems.py\" context docs"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit|create|write|multiedit|str_replace_editor|str_replace|insert|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/systems/docs/scripts/docs.py\" hook post-edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/systems/docs/scripts/docs.py\" hook stop"
           }
         ]
       }

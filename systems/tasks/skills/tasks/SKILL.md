@@ -12,17 +12,22 @@ description: Work with the user's tasks system as a whole. List and search tasks
 | Need | Command |
 |---|---|
 | Open tasks, filtered | `TASKS list --open [--status S] [--project P] [--contact C] [--parent REF] --json` |
-| Search | `TASKS find <text> --json` |
+| Search | `TASKS find <text> --json` (title, description and id) |
 | One task | `TASKS show <ref> --json` (fields and relations) |
-| Status | `TASKS set-status <ref> --to <status> --reason "<why>"` |
+| Status | `TASKS set-status <ref> --to <status> --reason "<why>"`; a status the user already changed by hand: `TASKS set-status <ref> --record --reason "<why>"` |
 | Personal status | `TASKS set-personal-status <ref> --to "<value>"` (empty clears it) |
-| Other fields | `TASKS set <ref> priority=<p> due_date=YYYY-MM-DD parent=<ref> depends_on=<ref>,<ref> related=<ref> projects=<p> contacts=<c>` |
+| Other fields | `TASKS set <ref> description="<one line>" priority=<p> due_date=YYYY-MM-DD parent=<ref> depends_on=<ref>,<ref> related=<ref> projects=<p> contacts=<c>` |
 | Relations | `TASKS relations <ref>` |
 | Development order | `TASKS order <ref>` |
-| Contacts and projects | `TASKS contacts`, `TASKS projects`, `TASKS new-contact "<name>" [--company C] [--role R]`, `TASKS new-project "<name>" [--local-path DIR] [--repository owner/repo]` |
+| Contacts and projects | `TASKS contacts`, `TASKS projects` (name, description, aliases and own fields), `TASKS new-contact "<name>" [--company C] [--role R] --description "<who they are>" [--alias A]...`, `TASKS new-project "<name>" [--from <code folder>] [--repository owner/repo] --description "<what it is>" [--alias A]...` (`--from` saves the folder's repo and, if it is named differently, the folder name as an alias: that is how every machine recognises the project, since terms keep no paths). They are terms of the shared catalogs of the vault (`Catálogo/Contactos`, `Catálogo/Proyectos` or their translation), the same ones docs notes link to: always give a one-line description, it is what the catalog index shows. An alias (another way to write the name) resolves to its term everywhere, filters included. To change a description or the aliases of an existing one: `python3 ~/.copilot/scripts-tools/internal/notes.py catalog set <catalog> <name> description="..." aliases=a,b`; to rename it with every link: `notes.py catalog rename <catalog> <old> <new>`. |
 | Workflow | `TASKS states` (text) or `TASKS states --mermaid` |
+| Edits by hand | `TASKS check` (problems and tasks without a description; nothing when all is right), `TASKS touch <ref>` (take a task as reviewed) |
 
 A ref is an id, part of the title or a path. Always go through these commands for statuses, fields and relations: they validate the values and keep the history. The content of the sections is written directly in the note.
+
+## Edits by hand
+
+The user may edit tasks in Obsidian. TASKS compares each task with its reviewed version (recorded in the vault, shared through its git) before changing it, at the session start and when a turn ends, and accepts on its own what is valid: the dates `modified` / `metadata_modified` take the date of the edit, an alias becomes the term's name. It only reports what needs the user: a status changed without its history line (ask why, then `set-status --record`) and values that aren't valid (fix them with the user through `TASKS set`). Created, modified and end dates carry the time, in the vault's time zone; the due date is a day.
 
 ## Statuses
 

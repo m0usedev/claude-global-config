@@ -7,11 +7,12 @@ desbloqueo de proyectos que usa Copilot). Solo usa la librería estándar, porqu
 
 import json
 import os
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from _paths import is_within, resolve
+from _paths import is_within, resolve, to_stored_path
 
 COPILOT_DIR = Path.home() / ".copilot"
 WORKSPACE_FILE = COPILOT_DIR / "workspace.machine.json"
@@ -104,6 +105,55 @@ def project_of(path: Path, workspace: Workspace) -> Path | None:
     if len(relative.parts) <= 1 and not path.is_dir():
         return root_path
     return root_path / relative.parts[0] if relative.parts else root_path
+
+
+# --- Repo de un proyecto ------------------------------------------------------
+
+def git_output(folder: Path, *args: str, timeout: int = 20) -> str:
+    """Salida de un comando git en `folder`, o un texto vacío si falla (no es un repo, no hay git...)."""
+    try:
+        result = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def repo_name(text: str) -> str:
+    """`owner/repo` a partir de una URL de GitHub (https o ssh) o del propio `owner/repo`; otro texto, tal cual."""
+    text = text.strip()
+    if "github.com" in text:
+        text = text.split("github.com", 1)[1].lstrip(":/")
+    return text.removesuffix(".git").strip("/")
+
+
+def origin_repo(project: Path) -> str:
+    """`owner/repo` sacado de la URL de origin si apunta a GitHub; si no, la URL tal cual; vacío sin origin."""
+    url = git_output(project, "remote", "get-url", "origin")
+    return repo_name(url) if url else ""
+
+
+def project_repo(project: Path, workspace: Workspace) -> str:
+    """El repo de un proyecto: su propia asociación, después su origin y por último la heredada de una carpeta padre."""
+    return workspace.repos.get(to_stored_path(project), "") or origin_repo(project) or workspace.linked_repo(project)
+
+
+def project_here(path: Path, workspace: Workspace | None = None) -> tuple[Path, str] | None:
+    """
+    El proyecto de código de una carpeta y su repo: el del workspace si la carpeta está en una de sus raíces; si no,
+    el repo git que la contiene. None si no está en ningún proyecto.
+    """
+    if workspace is None:
+        try:
+            workspace = Workspace()
+        except WorkspaceError:  # un workspace roto no debe impedir saber el proyecto por git
+            workspace = None
+    project = project_of(path, workspace) if workspace else None
+    if project is None:
+        top = git_output(path if path.is_dir() else path.parent, "rev-parse", "--show-toplevel")
+        project = Path(top) if top else None
+    if project is None:
+        return None
+    return project, (project_repo(project, workspace) if workspace else origin_repo(project))
 
 
 # --- Desbloqueos por sesión ----------------------------------------------------

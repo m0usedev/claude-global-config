@@ -51,9 +51,11 @@ If the task belongs to another project, follow the "Working across projects" rul
 
 Check which systems are installed with `python3 ~/.copilot/scripts-tools/internal/systems.py status --json`. Before searching an instance, read its `<instance>/.claude/CLAUDE.md`: it describes the structure. Skip a system silently if it isn't installed.
 
-- **Tasks system**: the task itself and its status, tasks that depend on it or block it, subtasks, and what the user has in progress or due soon.
-- **Logbook system**: entries about similar past work (how long it actually took, what went wrong) and what the user has been working on lately.
-- **Docs system**: notes about the area the task touches, known gotchas.
+- **Tasks system**: the task itself and its status, tasks that depend on it or block it, subtasks, and what the user has in progress or due soon. Similar past tasks of the same project: `TASKS list --project <project> --json` (an alias of the project works too).
+- **Logbook system**: entries about similar past work (how long it actually took, what went wrong) and what the user has been working on lately. Find the days by their metadata before reading any: the days that worked on a similar task or on the project (`NOTES meta <logbook folder> --recursive --where <tasks field>=<task> --fields <summary field>`, or `--term <project>`), then read only those days.
+- **Docs system**: notes about the area the task touches, known gotchas. Read by levels: `NOTES meta <docs folder> --recursive --term <project> --fields <description field>,<type field>` (or `--term <technology>` for unknown technology), and read the body only of the notes whose description bears on the task (errors and analyses first).
+
+`NOTES` = `python3 ~/.copilot/scripts-tools/internal/notes.py`, `TASKS` = `python3 ~/.copilot/systems/tasks/scripts/tasks.py`. `<project>` is the task's project or, for a task described in chat, the term of the code project you are in (`NOTES catalog current`, found by its repo or folder name). The field names are in each instance's `.claude/CLAUDE.md`, in the instance's language. When the three systems share a vault, one `NOTES meta <vault> --recursive --term <project>` lists everything about the project at once.
 
 Use this for two things: to calibrate the estimate with real past durations, and to tell the effort (hours of work) from the calendar time (when it can be done, given what else is on the user's plate). Report calendar time only when the workload makes it differ from the effort.
 

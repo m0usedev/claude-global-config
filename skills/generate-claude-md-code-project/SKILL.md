@@ -96,3 +96,10 @@ Only the team can answer some things: which code is frozen, which deviations are
 1. Show the user a short summary of the draft. List the items you inferred but couldn't verify, and ask the user about them (max 4 questions; most important first).
 2. If a CLAUDE.md already exists, show what will change and get confirmation before overwriting.
 3. Write the file and report its path, plus any gaps left marked as "not yet confirmed".
+
+## 5. Feed the shared catalogs (optional)
+If a system with catalogs is installed (docs 2.0 or tasks 1.4: `python3 ~/.copilot/scripts-tools/internal/systems.py status --json`), the analysis just made is the best description of the project. After writing the file, offer once:
+- **The project**: `notes.py catalog current --cwd <project folder>` says which term of the projects catalog is this project (by its repo, or by its folder name among names and aliases). If none, offer to create it: `notes.py catalog add <projects catalog> "<name>" --from <project folder> --description "<the one-line overview>"` (it saves the repo, and the folder name as an alias when it differs). If it exists without a description, offer to set it (`notes.py catalog set <projects catalog> <name> description="..."`).
+- **The technologies** of the stack (languages and main frameworks, not every library): list the ones missing from the technologies catalog (`notes.py catalog list <technologies catalog>`) and offer to add them with a one-line description each. Check the aliases first: `JS` is `JavaScript`.
+
+Create nothing without the user's yes. `notes.py` is `python3 ~/.copilot/scripts-tools/internal/notes.py`.

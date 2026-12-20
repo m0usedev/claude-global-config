@@ -35,12 +35,14 @@ All of them go in the evolutivo's folder: the task's folder if there is a task, 
 
 If the instance's history is `claude-commits`, snapshot after each saved change: `python3 ~/.copilot/scripts-tools/internal/systems.py snapshot tasks -m "<id>: <what changed>"`.
 
+`NOTES` = `python3 ~/.copilot/scripts-tools/internal/notes.py` (reads the metadata of notes without their body; `--term` keeps the notes that link a catalog term or one of its aliases, in any property; `--where` filters by a field value). The field names to use with it (projects, type, description, tasks, summary) are in each instance's `.claude/CLAUDE.md`, in the instance's language.
+
 ## Phase A: preparation
 
 1. **Task**: the one the user names or the one open in the session. If there is none, offer to create it with the tasks:new skill (type `evolutivo` if the instance has it). Without the tasks system, ask for the folder. Agree a short name for the evolutivo. Read the task note: whatever the user wrote in its analysis section (how they would do it, ideas, constraints) is their input for the design.
 2. **Starting analysis**: it must be in the evolutivo's folder and up to date.
    - If it is already there, use it.
-   - If it exists elsewhere (for example, a plain analysis in the documentation vault), copy it to the evolutivo's folder (fixing its relative links to other notes for the new location), bring it up to date there and add the code that is critical for the evolutivo. The original stays where it is; offer to update it there too.
+   - If it exists elsewhere (for example, a plain analysis in the documentation vault), copy its body (not its metadata) to the evolutivo's folder, fixing its relative links to other notes for the new location, bring it up to date there and add the code that is critical for the evolutivo. The original stays where it is; offer to update it there too. To find it in the docs system: `NOTES meta <vault> --recursive --where <type field>=<analysis type> --fields <description field>`, or the group index of the process.
    - If there is none, make it first with the analyze-process-flow skill in evolutivo mode.
    - The user reviews and approves every change to the analysis.
 3. **Is the analysis current?** Compare the commits in its analysis data with the current ones of each project (`git -C <project> log --oneline <commit>..HEAD -- <files the analysis cites>`, following git-usage-rules). If those files changed, tell the user and bring the analysis up to date, with their approval, before going on.
@@ -59,7 +61,7 @@ If the instance's history is `claude-commits`, snapshot after each saved change:
    2. Your proposal: what is changed, removed or added, where and why; alternatives only when there really are some, with their pros and cons; and a recommendation. Take into account what the user wrote in the task note's analysis section, and say so when your proposal differs from it. If the sequence is not affected, say why in one line.
    3. Discuss it with the user: their ideas and doubts. If an external piece of data or decision is missing, the state is `Por aclarar`, with the question written in the section.
    4. Once the how is decided, show the preview: the section as it will be (title with its suffix), its sequence table row, and any changes to the scope or change log. Write it after the user approves.
-   5. **Detect peripheral processes**: if the decision touches something shared (a table, a field, a DTO, an endpoint, an event, a configuration key, a shared function), search the workspace projects for who else uses it, and note in the memory only the candidates with a concrete reason. Don't stop the user with them: they are evaluated in phase C. Exception: if one calls into question the decision just taken, tell the user right away.
+   5. **Detect peripheral processes**: if the decision touches something shared (a table, a field, a DTO, an endpoint, an event, a configuration key, a shared function), search the workspace projects for who else uses it, and note in the memory only the candidates with a concrete reason. If the docs system is installed, also look at what is documented for the affected projects (`NOTES meta <vault> --recursive --term <project> --fields <description field>`; a project's term from its folder: `NOTES catalog current --cwd <project folder>`): other analyses and notes that describe processes using the same piece. Read the body of a note only when its description points to the shared piece. Don't stop the user with them: they are evaluated in phase C. Exception: if one calls into question the decision just taken, tell the user right away.
 2. New sequences go in their place within the order.
 3. Steps to apply that come out of a decision are noted in the memory. The ordered list is written in phase D, when all the decisions are known.
 4. Save the document and the memory after every decision.
@@ -100,7 +102,7 @@ Verdicts in the peripheral table: `Afectado`, `A estudiar` and `Descartado` (aft
 6. Tick each step when it is done and update the memory.
 7. If something doesn't fit the design while applying it: stop, discuss it and update the evolutivo's section before going on. The document never falls behind what was applied.
 8. If there is a task, keep its note up to date as the tasks:open skill says, with the split of "The task note": tick milestones, not steps; the technical summary by area; snapshot. Log the milestones in the logbook if it is installed.
-9. At the end, the original analysis (for example, the one in the documentation vault) no longer describes the process as it is. Offer to update it with the new behavior.
+9. At the end, the original analysis (for example, the one in the documentation vault) no longer describes the process as it is. Offer to update it with the new behavior. In the docs system, follow the docs:docs skill: update its body, review its `description` and catalog fields (new projects or technologies the evolutivo brought), apply the atomization rule to what is added, then `DOCS touch` and snapshot.
 
 ## The task note
 
@@ -157,5 +159,5 @@ Update it at every milestone and at the end of each session.
 
 1. Read the evolutivo document, the memory and the change log.
 2. If there is a task, open it as the tasks:open skill says.
-3. If the logbook is installed, search its day notes for the task's id or the evolutivo's name (`grep` in the logbook instance), in case the user noted something outside the session.
+3. If the logbook is installed, find the days that worked on the task by their metadata first: `NOTES meta <logbook folder> --recursive --where <tasks field>=<task note name> --fields <summary field>`. Read those days, and `grep` the logbook for the evolutivo's name only for notes written without linking the task.
 4. Tell the user in three to five lines where things stand, then continue: from the first sequence that isn't `Decidido` or, if the evolutivo is being applied, from the first unticked step.

@@ -2,6 +2,7 @@
   "labels": {
     "fields": {
       "id": "id",
+      "description": "descripcion",
       "priority": "prioridad",
       "status": "estado",
       "status_reason": "razon_estado",
@@ -11,6 +12,8 @@
       "due_date": "fecha_entrega",
       "end_date": "fecha_fin",
       "created": "creada",
+      "modified": "modificada",
+      "metadata_modified": "metadatos_modificados",
       "projects": "proyecto",
       "contacts": "contacto",
       "url": "url_tarea",
@@ -19,7 +22,6 @@
       "related": "relacionadas",
       "company": "empresa",
       "role": "rol",
-      "local_path": "ruta",
       "repository": "repositorio"
     },
     "values": {
@@ -43,8 +45,8 @@
     },
     "folders": {
       "tasks": "Tareas",
-      "contacts": "Contactos",
-      "projects": "Proyectos",
+      "contacts": "Catálogo/Contactos",
+      "projects": "Catálogo/Proyectos",
       "templates": "Plantillas",
       "resources": "recursos"
     },
@@ -63,6 +65,35 @@
       "final": "Estados finales",
       "view_open": "Abiertas",
       "view_all": "Todas"
+    },
+    "catalog": {
+      "folder": "Catálogo",
+      "id": "id",
+      "catalog": "catalogo",
+      "group": "grupo",
+      "path": "ruta",
+      "description": "descripcion",
+      "aliases": "aliases",
+      "parent_id": "padre_id",
+      "parent": "padre",
+      "content": "contenido",
+      "subgroups": "subgrupos",
+      "created": "creada",
+      "modified": "modificada",
+      "metadata_modified": "metadatos_modificados",
+      "terms": "Términos",
+      "types": "Catálogos",
+      "root_description": "Listas centralizadas de valores que comparten las notas de todos los sistemas del vault: cada carpeta es un catálogo y cada nota, un término.",
+      "no_description": "(sin descripción)",
+      "term_column": "Término",
+      "description_column": "Descripción",
+      "projects": "Proyectos",
+      "repository": "repositorio",
+      "contacts": "Contactos"
+    },
+    "catalog_descriptions": {
+      "Contactos": "Personas con las que se trabaja: compañeros, clientes y responsables de las tareas.",
+      "Proyectos": "Proyectos de código y de trabajo a los que se refieren las notas."
     }
   },
   "defaults": {

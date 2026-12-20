@@ -1,5 +1,75 @@
 {
-  "structure": {
-    "basic": ["Inbox", "Areas", "Resources", "Archive"]
+  "labels": {
+    "fields": {
+      "id": "id",
+      "group_id": "group_id",
+      "group": "group",
+      "description": "description",
+      "type": "type",
+      "aliases": "aliases",
+      "sources": "sources",
+      "created": "created",
+      "modified": "modified",
+      "metadata_modified": "metadata_modified",
+      "path": "path",
+      "parent_id": "parent_id",
+      "parent": "parent",
+      "content": "content",
+      "subgroups": "subgroups"
+    },
+    "folders": {
+      "docs": "Docs",
+      "catalog": "Catalog"
+    },
+    "headings": {
+      "groups": "Groups",
+      "notes": "Notes",
+      "files": "Other files"
+    },
+    "texts": {
+      "root_group": "Documentation",
+      "no_description": "(no description)",
+      "group_column": "Group",
+      "note_column": "Note",
+      "file_column": "File",
+      "description_column": "Description",
+      "root_description": "All the documentation of the vault. Each folder is a group of related notes and has its own index."
+    },
+    "catalog": {
+      "folder": "Catalog",
+      "id": "id",
+      "catalog": "catalog",
+      "group": "group",
+      "path": "path",
+      "description": "description",
+      "aliases": "aliases",
+      "parent_id": "parent_id",
+      "parent": "parent",
+      "content": "content",
+      "subgroups": "subgroups",
+      "created": "created",
+      "modified": "modified",
+      "metadata_modified": "metadata_modified",
+      "terms": "Terms",
+      "types": "Catalogs",
+      "root_description": "Central lists of values shared by the notes of every system in the vault: each folder is a catalog and each note, a term.",
+      "no_description": "(no description)",
+      "term_column": "Term",
+      "description_column": "Description",
+      "projects": "Projects",
+      "repository": "repository",
+      "contacts": "Contacts"
+    },
+    "catalog_descriptions": {
+      "Projects": "Code and work projects the notes refer to.",
+      "Technologies": "Languages, frameworks, libraries and tools."
+    }
+  },
+  "defaults": {
+    "note_types": ["procedure", "reference", "concept", "error", "project", "guide", "analysis"],
+    "catalog_fields": {
+      "projects": "Projects",
+      "technologies": "Technologies"
+    }
   }
 }

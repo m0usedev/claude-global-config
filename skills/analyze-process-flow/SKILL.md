@@ -51,14 +51,18 @@ The user corrects the scope here. Don't write the document until they agree.
 
 ## 5. Write the document
 
-Use `templates/analysis.md` and follow `references/writing-rules.md`. Write in the destination's language (the `language` of the vault or the instance), or in the user's language if there is none. If the destination's conventions use frontmatter, add it following them.
+Use `templates/analysis.md` and follow `references/writing-rules.md`. Write in the destination's language (the `language` of the vault or the instance), or in the user's language if there is none. In the docs system the metadata is created by its script (see step 6); elsewhere, if the destination's conventions use frontmatter, add it following them.
 
 ## 6. Save it
 
 **Plain analysis**: in the documentation vault. Check which systems are installed with `python3 ~/.copilot/scripts-tools/internal/systems.py status --json`.
-- With the docs system, follow the docs:docs skill: read the vault's index, propose the title and folder following its conventions, ask permission for the edit, use standard Markdown links, update the index if the structure changes, and snapshot if its history is `claude-commits`.
-- File name: `Análisis - <proceso>.md`.
-- Without the docs system, ask the user where to save it.
+- With the docs system, follow the docs:docs skill (it defines `DOCS` and the rules; `NOTES` = `python3 ~/.copilot/scripts-tools/internal/notes.py`; the field names are in the vault's `.claude/CLAUDE.md`):
+  1. **Before writing**, look for what is already documented about the process, its projects and its technologies, reading by levels: the group indexes, then `NOTES meta <vault> --recursive --term <project> --fields <description field>` for each project the analysis crosses. A project's term comes from its code folder: `NOTES catalog current --cwd <project folder>` (by its repo or folder name). An existing analysis of the same process is updated, not duplicated.
+  2. **Atomization**: a part of the analysis that an existing note already explains (a table, a known error, a configuration) is linked, not copied. If an existing note would use a part of the analysis as it is, propose extracting that part to its own note, in the group of its concept.
+  3. **Propose** the title (`Análisis - <proceso>`), the group (the one of the process or its business area; a new group only when there is none), the `description` (what the process does, in one line) and the catalog values: every project the analysis crosses in the projects field and its main technologies in the technologies field. Values must be catalog terms (`NOTES catalog list <catalog>`); a missing one is created only with the user's consent.
+  4. **Create** it after the user approves: `DOCS new --title "Análisis - <proceso>" --group <group> --description "..." --type <the analysis type of the vault's note_types: análisis / analysis> --field <projects field>=<p>,<p> --field <technologies field>=<t>,<t> --source <repo or path> --body-file <file>`. The body file is the document without its title line. DOCS assigns the id and dates and updates the index: don't edit indexes by hand.
+  5. Snapshot if the vault's history is `claude-commits`.
+- Without the docs system, ask the user where to save it. File name: `Análisis - <proceso>.md`.
 
 **Analysis for an evolutivo**: in the evolutivo's folder.
 - With a task: its folder, next to the note (`Tareas/<id> <title>/`; the path comes from `tasks.py show <ref> --json`).

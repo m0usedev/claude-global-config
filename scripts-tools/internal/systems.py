@@ -59,10 +59,13 @@ from typing import Callable
 import _hooks
 import _style as style
 import _systems
+from _dates import machine_timezone, valid_timezone
 from _paths import is_within, resolve, to_stored_path
 from _systems import Manifest, RegisteredInstance, Registry, SystemsError
 
 HISTORY_WITH_GIT = {"claude-commits", "obsidian-git"}
+# Opciones que deben coincidir en todos los sistemas instalados en la misma carpeta (comparten git y notas)
+SHARED_OPTIONS = ("history", "timezone")
 CLAUDE_COMMITS = "claude-commits"
 PERMISSION_LEVELS = ("allow", "ask", "deny")
 INSTALL_MODES = ("new", "adopt")
@@ -168,8 +171,13 @@ def load_workflow(raw: str, locale: dict) -> dict:
 
 
 def option_default(spec: dict, locale: dict) -> object:
-    """Valor por defecto de una opción. `locale:<clave>` se toma de `defaults` del locale del idioma elegido."""
+    """
+    Valor por defecto de una opción. `locale:<clave>` se toma de `defaults` del locale del idioma elegido, y
+    `machine` en una opción `timezone`, de la zona horaria de este equipo.
+    """
     default = spec.get("default")
+    if spec.get("type") == "timezone" and default == "machine":
+        return machine_timezone()
     if isinstance(default, str) and default.startswith("locale:"):
         key = default.removeprefix("locale:")
         if key not in locale.get("defaults", {}):
@@ -182,9 +190,13 @@ def parse_option(manifest: Manifest, key: str, spec: dict, raw: str, locale: dic
     """
     Valor de una opción a partir del texto de `--option`, según su tipo:
     `choice` (uno de sus valores), `list` (separados por comas; vacía solo con allow_empty),
-    `workflow` (preset o @archivo.json) y `text` (tal cual).
+    `workflow` (preset o @archivo.json), `timezone` (una zona IANA como Europe/Madrid) y `text` (tal cual).
     """
     kind = spec.get("type", "text")
+    if kind == "timezone":
+        if not valid_timezone(raw):
+            raise SystemsError(f"'{raw}' is not a time zone this machine knows: use an IANA name like Europe/Madrid")
+        return raw
     if kind == "choice":
         choices = manifest.locales() if spec.get("from") == "locales" else spec.get("options", [])
         if raw not in choices:
@@ -197,7 +209,20 @@ def parse_option(manifest: Manifest, key: str, spec: dict, raw: str, locale: dic
         return values
     if kind == "workflow":
         return load_workflow(raw, locale)
+    if kind == "map":
+        return parse_map(key, raw)
     return raw
+
+
+def parse_map(key: str, raw: str) -> dict:
+    """Valor de una opción `map`: pares `clave:valor` separados por comas (`proyectos:Proyectos,clientes:Clientes`)."""
+    result = {}
+    for pair in (item.strip() for item in raw.split(",") if item.strip()):
+        name, separator, value = pair.partition(":")
+        if not separator or not name.strip() or not value.strip():
+            raise SystemsError(f"'{pair}' is not valid for {key}: use key:value pairs separated by commas")
+        result[name.strip()] = value.strip()
+    return result
 
 
 def resolve_options(manifest: Manifest, given: dict[str, str], mode: str) -> dict:
@@ -233,6 +258,8 @@ def describe_value(value: object) -> str:
         return ", ".join(str(item) for item in value) or "(free)"
     if isinstance(value, dict) and "states" in value:
         return f"{value.get('preset', 'custom')} ({', '.join(value['states'])})"
+    if isinstance(value, dict):
+        return ", ".join(f"{key}:{item}" for key, item in value.items()) or "(none)"
     return str(value)
 
 
@@ -281,10 +308,28 @@ def missing_plugins(manifest: Manifest, state: _systems.InstanceState) -> list[s
 
 # --- Permisos ------------------------------------------------------------------------------
 
-def permission_entries(path: Path, permissions: dict) -> list:
+def edit_targets(path: Path, permissions: dict, variables: dict) -> list[Path]:
     """
-    Entradas de settings.machine.json para una instancia. Leer con `allow` la añade a additionalDirectories
-    (Copilot la lee sin preguntar); el resto de niveles son reglas Read(...) y Edit(...) en allow, ask o deny.
+    Carpetas a las que se aplica el permiso de edición: las de `edit_paths` (con las etiquetas de la instancia, por
+    ejemplo `$folder_docs`) o, si el sistema no las tiene, toda la instancia. Así varios sistemas pueden compartir un
+    vault con permisos de edición distintos en sus carpetas.
+    """
+    paths = permissions.get("edit_paths") or []
+    return [path / string.Template(item).safe_substitute(variables) for item in paths] or [path]
+
+
+def instance_variables(path: Path, system_id: str) -> dict:
+    """Variables de las plantillas de una instancia instalada, sacadas de su configuración (etiquetas y opciones)."""
+    config = _systems.read_instance_config(path, system_id) or {}
+    return _systems.template_vars(config.get("labels", {}), config.get("options", {}))
+
+
+def permission_entries(path: Path, permissions: dict, variables: dict | None = None) -> list:
+    """
+    Entradas de settings.machine.json para una instancia, cada una con si la comparte con otras instancias de la
+    misma carpeta (la de lectura y la de edición de toda la carpeta) o es solo suya (la de cada `edit_paths`).
+    Leer con `allow` la añade a additionalDirectories (Copilot la lee sin preguntar); el resto de niveles son reglas
+    Read(...) y Edit(...) en allow, ask o deny.
     """
     from manage_permission_directories_copilot import (
         ADDITIONAL, MACHINE_SETTINGS, DirectoryEntry, to_additional_directory, to_rule_pattern,
@@ -297,24 +342,33 @@ def permission_entries(path: Path, permissions: dict) -> list:
     pattern = to_rule_pattern(str(path))
     read_entry = (DirectoryEntry(ADDITIONAL, to_additional_directory(str(path)), (), MACHINE_SETTINGS) if read == "allow"
                   else DirectoryEntry(read, pattern, ("Read",), MACHINE_SETTINGS))
-    return [read_entry, DirectoryEntry(edit, pattern, ("Edit",), MACHINE_SETTINGS)]
+    entries = [(read_entry, True)]
+    for target in edit_targets(path, permissions, variables or {}):
+        entries.append((DirectoryEntry(edit, to_rule_pattern(str(target)), ("Edit",), MACHINE_SETTINGS), target == path))
+    return entries
 
 
-def update_permissions(path: Path, permissions: dict, add: bool) -> None:
-    """Añade o quita los permisos de una instancia en settings.machine.json (con copia previa en ~/.copilot/backups)."""
+def update_permissions(path: Path, permissions: dict, add: bool, variables: dict | None = None,
+                       keep_shared: bool = False) -> None:
+    """
+    Añade o quita los permisos de una instancia en settings.machine.json (con copia previa en ~/.copilot/backups).
+    Con `keep_shared`, al quitar se conservan las entradas de toda la carpeta, que otra instancia sigue usando.
+    """
     from manage_permission_directories_copilot import MACHINE_SETTINGS, SettingsFile
 
     machine = SettingsFile(_systems.COPILOT_DIR / MACHINE_SETTINGS)
-    for entry in permission_entries(path, permissions):
+    for entry, shared in permission_entries(path, permissions, variables):
         if add:
             machine.add(entry)
-        else:
+        elif not (shared and keep_shared):
             machine.remove(entry)
     machine.save(_systems.COPILOT_DIR / "backups")
 
 
-def describe_permissions(permissions: dict) -> str:
-    return f"read {permissions.get('read', 'allow')}, edit {permissions.get('edit', 'ask')}"
+def describe_permissions(permissions: dict, variables: dict | None = None) -> str:
+    paths = [string.Template(item).safe_substitute(variables or {}) for item in permissions.get("edit_paths") or []]
+    where = f" in {', '.join(paths)}" if paths else ""
+    return f"read {permissions.get('read', 'allow')}, edit {permissions.get('edit', 'ask')}{where}"
 
 
 # --- Plugin -----------------------------------------------------------------------------------
@@ -468,6 +522,10 @@ def git_actions(manifest: Manifest, path: Path, history: str) -> list[Action]:
     if git_toplevel(path) != path:
         actions.append(Action("initialize a git repo in the instance (local history of the notes, never pushed)",
                               lambda: run_git(path, "init", "--quiet")))
+    missing_attributes = _systems.missing_gitattributes(path)
+    if missing_attributes:
+        actions.append(Action(f"add to .gitattributes: {', '.join(missing_attributes)}",
+                              lambda: _systems.add_gitattributes(path)))
     gitignore = path / ".gitignore"
     present = set(gitignore.read_text().splitlines()) if gitignore.exists() else set()
     missing = [line for line in manifest.template("gitignore").splitlines() if line.strip() and line not in present]
@@ -512,8 +570,8 @@ def plan_install(manifest: Manifest, registry: Registry, path: Path, mode: str, 
         registry.save()
 
     actions.append(Action(f"register the instance in {to_stored_path(registry.path)}", register))
-    actions.append(Action(f"settings.machine.json: {describe_permissions(manifest.permissions)} for {to_stored_path(path)}",
-                          lambda: update_permissions(path, manifest.permissions, add=True)))
+    actions.append(Action(f"settings.machine.json: {describe_permissions(manifest.permissions, variables)} for {to_stored_path(path)}",
+                          lambda: update_permissions(path, manifest.permissions, add=True, variables=variables)))
     if _systems.plugin_enabled(manifest):
         actions.append(Action("plugin already enabled", nothing))
     else:
@@ -528,10 +586,50 @@ def install(manifest: Manifest, path_arg: str, mode: str, description: str, opti
     path = resolve(path_arg)
     validate_install_target(manifest, registry, path, mode)
     options = resolve_options(manifest, parse_option_pairs(option_pairs), mode)
+    check_shared_options(manifest, registry, path, options)
     print(style.title(f"Install {manifest.name} at {to_stored_path(path)}"))
     run_actions(plan_install(manifest, registry, path, mode, description, options), dry_run)
     if not dry_run:
         print(style.hint("the plugin loads in the next Copilot session (copilot_setup or the copilot alias)"))
+
+
+def shared_option_actions(manifest: Manifest, path: Path, changed: dict) -> list[Action]:
+    """Al cambiar una opción compartida (SHARED_OPTIONS), el mismo cambio en los demás sistemas de la carpeta."""
+    actions = []
+    registry = Registry()
+    for system_id in registry.installed_ids():
+        if system_id == manifest.id or not registry.find(system_id, path):
+            continue
+        other = _systems.read_instance_config(path, system_id) or {}
+        updates = {key: value for key, value in changed.items()
+                   if key in other.get("options", {}) and other["options"][key] != value}
+        if updates:
+            def save_other(system_id: str = system_id, other: dict = other, updates: dict = updates) -> None:
+                other["options"].update(updates)
+                _systems.write_instance_config(path, system_id, other)
+            described = ", ".join(f"{key} → {describe_value(value)}" for key, value in updates.items())
+            actions.append(Action(f"{system_id} shares the folder: {described}", save_other))
+    return actions
+
+
+def check_shared_options(manifest: Manifest, registry: Registry, path: Path, options: dict) -> None:
+    """
+    Los sistemas que comparten una carpeta comparten su git y sus notas, así que tienen que llevar el historial de la
+    misma forma y escribir las horas en la misma zona (SHARED_OPTIONS). Si la carpeta ya tiene la configuración de
+    este sistema (un vault sincronizado), manda la suya.
+    """
+    existing = (_systems.read_instance_config(path, manifest.id) or {}).get("options", {}) if path.exists() else {}
+    for key in SHARED_OPTIONS:
+        value = existing.get(key) or options.get(key)
+        if not value or key not in manifest.options:
+            continue
+        for system_id in registry.installed_ids():
+            if system_id == manifest.id or not registry.find(system_id, path):
+                continue
+            other = (_systems.read_instance_config(path, system_id) or {}).get("options", {}).get(key)
+            if other and other != value:
+                raise SystemsError(f"{system_id} shares {to_stored_path(path)} with {key} '{other}': install {manifest.id} "
+                                   f"with --option {key}={other}, so both keep the same {key}")
 
 
 # --- uninstall y enable -------------------------------------------------------------------------
@@ -555,8 +653,8 @@ def uninstall(manifest: Manifest, path_arg: str | None, dry_run: bool) -> None:
             registry.save()
 
         def remove_permissions(path: Path = path) -> None:
-            if not directory_still_used(path, registry):
-                update_permissions(path, manifest.permissions, add=False)
+            update_permissions(path, manifest.permissions, add=False, variables=instance_variables(path, manifest.id),
+                               keep_shared=directory_still_used(path, registry))
 
         actions.append(Action(f"unregister {registered.path}", unregister))
         actions.append(Action(f"remove its permissions from settings.machine.json ({describe_permissions(manifest.permissions)})",
@@ -610,6 +708,7 @@ def configure(manifest: Manifest, path_arg: str | None, option_pairs: list[str],
         _systems.write_instance_config(path, manifest.id, config)
 
     actions.append(Action(f"save {_systems.instance_config_path(path, manifest.id).relative_to(path)}", save))
+    actions += shared_option_actions(manifest, path, {key: options[key] for key in given if key in SHARED_OPTIONS})
     if "history" in given and options["history"] in HISTORY_WITH_GIT:
         actions += git_actions(manifest, path, options["history"])
     actions += post_install_actions(manifest, path)
@@ -748,10 +847,15 @@ def option_summary(spec: dict, locales: list[str]) -> str:
         values = " | ".join(locales if spec.get("from") == "locales" else spec.get("options", []))
     elif kind == "workflow":
         values = " | ".join([*spec.get("presets", []), "@file.json"])
+    elif kind == "map":
+        values = "key:value pairs (comma separated)"
+    elif kind == "timezone":
+        values = "IANA time zone (Europe/Madrid, UTC...)"
     else:
         values = f"{kind}{' (comma separated)' if kind == 'list' else ''}"
     default = spec.get("default")
     default = "from the language" if isinstance(default, str) and default.startswith("locale:") else default
+    default = f"this machine's ({machine_timezone()})" if kind == "timezone" and default == "machine" else default
     only = f" (only --{spec['only_for']})" if spec.get("only_for") else ""
     return f"{values}  default {default}{only}  {style.muted(spec.get('description', ''))}"
 

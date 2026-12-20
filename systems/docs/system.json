@@ -1,33 +1,44 @@
 {
   "id": "docs",
   "name": "Documentation",
-  "version": "1.2.0",
-  "description": "Documentation vaults (Obsidian notes) that Copilot searches, reads and keeps up to date with your approval",
+  "version": "2.0.0",
+  "description": "Documentation vaults (Obsidian notes) of atomic notes with fixed metadata, grouped in folders with an index each, that Copilot searches, reads and keeps up to date with your approval",
   "requires": {
     "obsidian": "recommended",
     "obsidian_plugins": { "required": [], "optional": [] }
   },
-  "integrates_with": [],
+  "integrates_with": ["tasks", "logbook"],
   "instance": { "multiple": true, "modes": ["new", "adopt"] },
   "options": {
     "language": {
       "type": "choice", "from": "locales", "default": "en",
-      "description": "Language of the notes Copilot writes in this vault"
-    },
-    "structure": {
-      "type": "choice", "options": ["empty", "basic"], "default": "empty", "only_for": "new",
-      "description": "Starting folders of a new vault: none, or Inbox / Areas / Resources / Archive"
+      "description": "Language of the notes Copilot writes in this vault, field names included"
     },
     "history": {
       "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
-      "description": "Who keeps the git history of the notes: Copilot after each change, the Obsidian Git plugin, or you"
+      "description": "Who keeps the git history of the notes: Copilot after each change, the Obsidian Git plugin, or you. Every system sharing the vault must use the same"
+    },
+    "timezone": {
+      "type": "timezone", "default": "machine",
+      "description": "Time zone of the dates and times written in the notes, the same for every system of a vault (default: this machine's)"
+    },
+    "note_types": {
+      "type": "list", "default": "locale:note_types", "allow_empty": true,
+      "description": "Values of the type field of a note (procedure, reference, concept...). Empty: free text"
+    },
+    "catalog_fields": {
+      "type": "map", "default": "locale:catalog_fields",
+      "description": "Note fields whose values come from a shared catalog, as field:Catalog pairs (projects:Projects,technologies:Technologies). Add one to link notes to a new catalog, such as clients:Clients"
     }
   },
   "scaffold": {
+    "folders": ["$folder_docs"],
     "files": [
       { "template": "obsidian-app.json", "to": ".obsidian/app.json", "when": "new_vault" }
     ]
   },
-  "permissions": { "read": "allow", "edit": "ask" },
-  "context": "Documentation system installed. Documentation vaults: {instances}. Each vault describes its structure in <vault>/.claude/CLAUDE.md: read it before searching. Reading is free; every edit needs the user's approval. Use the docs:docs skill to find, read, create or update documentation, and docs:index to build or refresh a vault's index."
+  "permissions": { "read": "allow", "edit": "ask", "edit_paths": ["$folder_docs", "$folder_catalog"] },
+  "post_install": ["scripts/docs.py init --path {path}"],
+  "context_command": "scripts/docs.py context",
+  "context": "Documentation system installed. Documentation vaults: {instances}. Each vault's notes live in its docs folder, grouped in folders with an index each (index_docs_g_<n>.md); the vault's .claude/CLAUDE.md says where. Read by levels: index metadata, index body, note metadata, note body. Reading is free; every edit needs the user's approval. Use the docs:docs skill to find, read, create or update documentation, and docs:index to keep the indexes and the catalogs right."
 }

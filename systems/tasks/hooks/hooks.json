@@ -1,5 +1,5 @@
 {
-  "description": "Tells Copilot where the tasks are, how many are open and which ones belong to the current project",
+  "description": "Tells Copilot where the tasks are, how many are open, which ones belong to the current project and which were edited by hand and need review, and dates the tasks Copilot edits",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,6 +7,27 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.copilot/scripts-tools/internal/systems.py\" context tasks"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit|create|write|multiedit|str_replace_editor|str_replace|insert|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/systems/tasks/scripts/tasks.py\" hook post-edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.copilot/systems/tasks/scripts/tasks.py\" hook stop"
           }
         ]
       }

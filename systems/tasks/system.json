@@ -1,7 +1,7 @@
 {
   "id": "tasks",
   "name": "Tasks",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "One note per task, with its status, contacts, projects and relations, that Copilot creates and keeps up to date while you work on it",
   "requires": {
     "obsidian": "recommended",
@@ -17,6 +17,10 @@
     "history": {
       "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
       "description": "Who keeps the git history of the notes: Copilot after each change, the Obsidian Git plugin, or you"
+    },
+    "timezone": {
+      "type": "timezone", "default": "machine",
+      "description": "Time zone of the dates and times written in the notes, the same for every system of a vault (default: this machine's)"
     },
     "workflow": {
       "type": "workflow", "presets": ["free", "simple", "kanban"], "default": "simple",

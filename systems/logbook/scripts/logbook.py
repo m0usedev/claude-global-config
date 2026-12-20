@@ -7,10 +7,14 @@ Copilot runs it from the logbook skills. Standard library only.
 
 Usage (every command accepts --path INSTANCE and --date YYYY-MM-DD; by default, the registered instance and today):
   logbook.py today [--json]                 open today's note, creating it if needed (carries over pending items)
-  logbook.py add TEXT [--task REF]          add an item to the day's checklist (REF: a task of the tasks system)
-  logbook.py log TEXT [--task REF]          add a timed entry to the journal
-  logbook.py micro TITLE [--definition T]   add a small task: a checklist item and its own section
-  logbook.py promote TITLE --priority P --type X --contact C [--project P]... [--create-missing]
+  logbook.py add TEXT [--task REF] [--project P]... [--contact C]...
+                                            add an item to the day's checklist (REF: a task of the tasks system;
+                                            P and C: terms of the shared catalogs, also by an alias)
+  logbook.py log TEXT [--task REF] [--project P]... [--contact C]...
+                                            add a timed entry to the journal
+  logbook.py micro TITLE [--definition T] [--project P]... [--contact C]...
+                                            add a small task: a checklist item and its own section
+  logbook.py promote TITLE --description D --priority P --type X --contact C [--project P]... [--create-missing]
                                             turn a small task into a task of the tasks system
   logbook.py done TEXT                      tick the first unticked item that contains TEXT
   logbook.py pending [--json]               unticked items of the day
@@ -18,6 +22,10 @@ Usage (every command accepts --path INSTANCE and --date YYYY-MM-DD; by default, 
                                             write the closing of the day and mark it closed
   logbook.py render                         create the Bases view if missing and add the property types
   logbook.py context --cwd DIR              short summary for the session context
+
+--project and --contact link the day to a project or a person without a task (a meeting, a review, a call): they go
+in the day's properties and, as links, in the line. They must exist in the catalogs (create them with
+notes.py catalog add after asking the user). Days and times are the vault's (the timezone option).
 """
 
 import os
@@ -30,22 +38,27 @@ import argparse
 import json
 import re
 import subprocess
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 import _style as style
 import _systems
+from _dates import now as vault_now, today as vault_today
 from _frontmatter import Frontmatter
 from _notes import (CHECKBOX, Note, NoteError, checkboxes, find_notes, heading_link, linked_names,
-                    note_link, vault_of)
+                    merge_property_types, note_link, vault_of)
+from _shared_catalogs import CATALOG_SYSTEMS, CatalogError, Catalogs
 from _paths import to_stored_path
 from _systems import Instance, SystemsError, load_instance
 
 SYSTEM_ID = "logbook"
 TASKS_SYSTEM = "tasks"
 FILE_CLASS = "fileClass"
-DAY_FIELDS = ("date", "summary", "content", "tasks", "projects", "closed")
-PROPERTY_TYPES = {"date": "date", "content": "multitext", "tasks": "multitext", "projects": "multitext", "closed": "checkbox"}
+DAY_FIELDS = ("date", "summary", "content", "tasks", "projects", "contacts", "closed")
+PROPERTY_TYPES = {"date": "date", "content": "multitext", "tasks": "multitext", "projects": "multitext",
+                  "contacts": "multitext", "closed": "checkbox"}
+# Day properties that link catalog terms, and the catalog label that names their catalog
+TERM_FIELDS = {"projects": "projects", "contacts": "contacts"}
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Marker added to an item carried over from a previous day: `↪ pending from [2026-11-22](../11/2026-11-22.md)`
 CARRY_MARK = re.compile(r"\s*↪ .*$")
@@ -55,9 +68,10 @@ class LogbookError(Exception):
     """A logbook operation can't be done with the data given."""
 
 
-def parse_date(text: str | None) -> date:
+def parse_date(text: str | None, root: Path) -> date:
+    """The day given, or today in the vault's time zone."""
     if not text:
-        return date.today()
+        return vault_today(root)
     if not DATE.match(text):
         raise LogbookError(f"dates are YYYY-MM-DD, not '{text}'")
     return date.fromisoformat(text)
@@ -73,6 +87,9 @@ class Logbook:
 
     def field(self, key: str) -> str:
         return self.instance.label("fields", key)
+
+    def has_field(self, key: str) -> bool:
+        return key in self.instance.config.get("labels", {}).get("fields", {})
 
     def text(self, group: str, key: str) -> str:
         return self.instance.label(group, key)
@@ -100,10 +117,12 @@ class Logbook:
 
     def new_day(self, day: date, carried: list[str]) -> Note:
         """A new day note: empty properties, the four sections and the carried items in the checklist."""
-        values = {"date": day.isoformat(), "summary": None, "content": [], "tasks": [], "projects": [], "closed": False}
+        values = {"date": day.isoformat(), "summary": None, "content": [], "tasks": [], "projects": [], "contacts": [],
+                  "closed": False}
         frontmatter = Frontmatter()
         for key in DAY_FIELDS:
-            frontmatter.set(self.field(key), values[key])
+            if key != "contacts" or self.has_field("contacts"):
+                frontmatter.set(self.field(key), values[key])
         frontmatter.set(FILE_CLASS, self.text("values", "day"))
         body = [f"# {self.heading('day_tasks')}", "", *carried, *([""] if carried else []),
                 f"# {self.heading('microtasks')}", "", f"# {self.heading('journal')}", "",
@@ -185,34 +204,91 @@ class Logbook:
                 self.add_unique(note, "projects", self.link_to(project_path, task_vault, note))
         return self.link_to(Path(task["path"]), task_vault, note, in_body=True)
 
+    # Links to catalog terms
+
+    def catalogs(self) -> Catalogs:
+        """The shared catalogs of the vault, with the labels of the docs or tasks instance that uses them."""
+        for system_id in CATALOG_SYSTEMS:
+            labels = (_systems.read_instance_config(self.vault, system_id) or {}).get("labels", {})
+            if labels.get("catalog"):
+                return Catalogs(self.vault, labels["catalog"], descriptions=labels.get("catalog_descriptions"))
+        raise LogbookError("--project and --contact need the shared catalogs: install docs or tasks in this vault")
+
+    def add_term_links(self, note: Note, terms: dict[str, list[str]]) -> str:
+        """
+        Adds the catalog terms (by name or alias) to the day's properties. Returns their links for the text, or an
+        empty text. A name that isn't in the catalog stops it before anything changes.
+        """
+        if not any(terms.values()):
+            return ""
+        catalogs = self.catalogs()
+        found = []
+        for key, names in terms.items():
+            if names and not self.has_field(key):
+                raise LogbookError(f"this logbook has no {key} field yet: apply its pending migration")
+            catalog = catalogs.labels[TERM_FIELDS[key]]
+            for name in names:
+                try:
+                    path = catalogs.resolve(catalog, name) if catalog in catalogs.types() else None
+                except CatalogError:
+                    path = None
+                if path is None:
+                    raise LogbookError(f"'{name}' is not in the {catalog} catalog: ask the user, and create it with "
+                                       f'notes.py catalog add {catalog} "<name>" --description "..."')
+                found.append((key, path))
+        for key, path in found:
+            self.add_unique(note, key, self.link_to(path, self.vault, note))
+        return ", ".join(self.link_to(path, self.vault, note, in_body=True) for _, path in found)
+
     def add_unique(self, note: Note, key: str, value: str) -> None:
         values = note.frontmatter.get_list(self.field(key))
-        if value not in values:
+        if value in values:
+            return
+        if self.field(key) in note.frontmatter.keys():
             note.frontmatter.set(self.field(key), [*values, value])
+            return
+        # A day from before the field existed: it goes in its place among the day fields
+        known = {self.field(name): name for name in DAY_FIELDS if self.has_field(name)}
+        current = note.frontmatter.to_dict()
+        ordered = Frontmatter()
+        for name in DAY_FIELDS:
+            label = self.field(name) if self.has_field(name) else None
+            if label == self.field(key):
+                ordered.set(label, [value])
+            elif label in current:
+                ordered.set(label, current[label])
+        for label, existing in current.items():
+            if label not in known:
+                ordered.set(label, existing)
+        note.frontmatter = ordered
 
     # Changing the day
 
-    def add_item(self, note: Note, text: str, task_ref: str | None) -> str:
+    def add_item(self, note: Note, text: str, task_ref: str | None, terms: dict | None = None) -> str:
+        links = self.add_term_links(note, terms or {})
         if task_ref:
             text = f"{self.add_task_links(note, self.task_info(task_ref))} {text}".strip()
-        line = f"- [ ] {text}"
+        line = f"- [ ] {text}" + (f" ({links})" if links else "")
         note.append_to_section(self.heading("day_tasks"), [line], level=1)
         note.save()
         return line
 
-    def log(self, note: Note, text: str, task_ref: str | None) -> str:
+    def log(self, note: Note, text: str, task_ref: str | None, terms: dict | None = None) -> str:
+        links = self.add_term_links(note, terms or {})
         if task_ref:
             text = f"{self.add_task_links(note, self.task_info(task_ref))}: {text}"
-        line = f"- {datetime.now():%H:%M} — {text}"
+        line = f"- {vault_now(self.root):%H:%M} — {text}" + (f" ({links})" if links else "")
         note.append_to_section(self.heading("journal"), [line], level=1)
         note.save()
         return line
 
-    def micro(self, note: Note, title: str, definition: str) -> None:
+    def micro(self, note: Note, title: str, definition: str, terms: dict | None = None) -> None:
         """A small task: an item in the checklist that points to its own section with its definition and execution."""
         if note.has_section(title, level=2):
             raise LogbookError(f"there is already a small task called '{title}' today")
-        note.append_to_section(self.heading("day_tasks"), [f"- [ ] {heading_link(title)}"], level=1)
+        links = self.add_term_links(note, terms or {})
+        note.append_to_section(self.heading("day_tasks"), [f"- [ ] {heading_link(title)}" + (f" ({links})" if links else "")],
+                               level=1)
         definition_block = [f"### {self.heading('definition')}", "", *([definition.strip(), ""] if definition.strip() else [])]
         content = "\n".join([*definition_block, f"### {self.heading('execution')}"])
         note.append_section(title, level=2, content=content, after=self.heading("microtasks"))
@@ -316,20 +392,13 @@ class Logbook:
         if not base.exists():
             base.write_text(self.base_file())
             done.append(f"created {base.relative_to(self.root)}")
-        obsidian = self.vault / ".obsidian"
-        if obsidian.is_dir():
-            path = obsidian / "types.json"
-            data = json.loads(path.read_text()) if path.exists() else {"types": {}}
-            types = data.setdefault("types", {})
-            missing = {self.field(key): kind for key, kind in PROPERTY_TYPES.items() if self.field(key) not in types}
-            if missing:
-                types.update(missing)
-                path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-                done.append("added the property types to .obsidian/types.json")
+        wanted = {self.field(key): kind for key, kind in PROPERTY_TYPES.items() if self.has_field(key)}
+        if merge_property_types(self.vault, wanted):
+            done.append("added the property types to .obsidian/types.json")
         return done
 
     def context(self) -> list[str]:
-        today = date.today()
+        today = vault_today(self.root)
         lines = []
         path = self.day_path(today)
         lines.append(f"Today's note ({today.isoformat()}): {'exists' if path.exists() else 'not created yet'}.")
@@ -346,7 +415,8 @@ class Logbook:
 def run(args: argparse.Namespace) -> None:
     """Runs the chosen command on the logbook instance."""
     book = Logbook(load_instance(SYSTEM_ID, args.path))
-    day = parse_date(getattr(args, "date", None))
+    day = parse_date(getattr(args, "date", None), book.root)
+    terms = {"projects": getattr(args, "project", None) or [], "contacts": getattr(args, "contact", None) or []}
     command = args.command
     if command == "today":
         note, info = book.open_day(day)
@@ -358,14 +428,15 @@ def run(args: argparse.Namespace) -> None:
             if info["previous"] and not info["previous"]["closed"]:
                 print(style.hint(f"the last day ({info['previous']['date']}) was not closed"))
     elif command == "add":
-        print(style.success(book.add_item(book.existing_day(day), args.text, args.task)))
+        print(style.success(book.add_item(book.existing_day(day), args.text, args.task, terms)))
     elif command == "log":
-        print(style.success(book.log(book.existing_day(day), args.text, args.task)))
+        print(style.success(book.log(book.existing_day(day), args.text, args.task, terms)))
     elif command == "micro":
-        book.micro(book.existing_day(day), args.title, args.definition)
+        book.micro(book.existing_day(day), args.title, args.definition, terms)
         print(style.success(f"small task '{args.title}' added"))
     elif command == "promote":
-        task_args = [arg for pair in (("--priority", args.priority), ("--type", args.type)) for arg in pair]
+        task_args = [arg for pair in (("--description", args.description), ("--priority", args.priority),
+                                      ("--type", args.type)) for arg in pair]
         task_args += [arg for contact in args.contact for arg in ("--contact", contact)]
         task_args += [arg for project in args.project for arg in ("--project", project)]
         task_args += ["--create-missing"] if args.create_missing else []
@@ -395,15 +466,19 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Day notes of the logbook system (used by Copilot).")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("today", parents=[common])
+    terms = argparse.ArgumentParser(add_help=False)
+    terms.add_argument("--project", action="append", default=[], help="a project of the catalog (repeatable)")
+    terms.add_argument("--contact", action="append", default=[], help="a contact of the catalog (repeatable)")
     for name in ("add", "log"):
-        command = commands.add_parser(name, parents=[common])
+        command = commands.add_parser(name, parents=[common, terms])
         command.add_argument("text")
         command.add_argument("--task", help="a task of the tasks system (id, title or path)")
-    micro = commands.add_parser("micro", parents=[common])
+    micro = commands.add_parser("micro", parents=[common, terms])
     micro.add_argument("title")
     micro.add_argument("--definition", default="")
     promote = commands.add_parser("promote", parents=[common])
     promote.add_argument("title")
+    promote.add_argument("--description", required=True, help="one line: what the task is about")
     promote.add_argument("--priority", required=True)
     promote.add_argument("--type", required=True)
     promote.add_argument("--contact", action="append", default=[], required=True)
@@ -425,7 +500,7 @@ def main() -> None:
     args = parse_args()
     try:
         run(args)
-    except (LogbookError, NoteError, SystemsError) as error:
+    except (LogbookError, NoteError, SystemsError, CatalogError) as error:
         print(style.error(str(error)), file=sys.stderr)
         sys.exit(1)
 
