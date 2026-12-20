@@ -12,6 +12,17 @@ A SessionStart hook lists what the user's configuration provides: the scripts-to
 - If a system that isn't installed would help with the task (for example, documentation or tasks), mention it once and offer to install it.
 - Don't repeat a suggestion the user ignored or declined in the same session, and don't interrupt a task for it: say it at the end of your reply.
 
+# Reading notes: metadata first
+
+Notes (Markdown files of an Obsidian vault, a documentation folder or an installed system) are read by levels, loading as little as possible. Stop as soon as you have what you need:
+
+1. **Index**: if the folder has an index note (for example `index_docs_g_<n>.md` or `index_catalog*.md`), read its metadata first and then its body, and pick the candidates from it.
+2. **Some metadata**: `python3 ~/.claude/scripts-tools/internal/notes.py meta <note or folder> --fields a,b`, only the fields that decide whether the note is the one you need (`description`, `type`...). For a folder it gives one line per note; `--where field=value` keeps the notes with that value, and `--term <name>` the ones that link a catalog term (a project, technology or contact) in any property.
+3. **All the metadata**: `notes.py meta <note>`, if those fields don't settle it.
+4. **Body**: Read the note starting at the `body_line` that `meta` gives, so the metadata isn't loaded twice. Read it whole when you are going to edit its content or the metadata that summarises it.
+
+`meta` also says when a note has no metadata: then read it directly. This rule doesn't apply to code, `CLAUDE.md`, `SKILL.md` or `README.md` files. Each installed system's skills add how its own notes and indexes are organised.
+
 # Git
 
 Before running any git command, load and follow the `git-usage-rules` skill.

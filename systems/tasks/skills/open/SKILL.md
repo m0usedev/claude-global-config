@@ -10,11 +10,12 @@ description: Open one of the user's tasks to work on it. Loads the task note, it
 ## 1. Load it
 
 1. `TASKS show <ref> --json`. The ref can be an id, part of the title or a path. If several tasks match, ask which one.
-2. Read the whole note.
+2. Read the whole note. If its description is empty (tasks from before it was required), propose one line from the summary and set it with `TASKS set <ref> description="..."` after the user's OK.
 3. If it has a parent, read only the parent's summary section.
 4. Read the remote note (`<id> <remote note name>.md`) only when the work needs it.
 5. `TASKS order <ref>` shows whether it waits for open dependencies. For a parent task, it shows the order of its subtasks.
-6. Look at the other files in the task's folder. If it holds the documents of a workflow that keeps its own design, steps or working memory (for example the analysis, evolutivo, change log and memory of the evolve-process-flow skill), read the working memory and the status of the design. Use them in the next step, and offer to continue with that workflow.
+6. If the docs system is installed and the task has projects, list what is documented about them, without reading the notes: `python3 ~/.claude/scripts-tools/internal/notes.py meta <docs folder> --recursive --term <project> --fields <description field>,<type field>` (field names in the docs vault's `.claude/CLAUDE.md`). Mention in the summary of step 2 the notes that bear on the task (known errors, analyses of the process), and read one only when the work needs it.
+7. Look at the other files in the task's folder. If it holds the documents of a workflow that keeps its own design, steps or working memory (for example the analysis, evolutivo, change log and memory of the evolve-process-flow skill), read the working memory and the status of the design. Use them in the next step, and offer to continue with that workflow.
 
 ## 2. Tell the user where it stands
 
@@ -40,7 +41,7 @@ Update the note at milestones: a commit, a finished part, a decision, the end of
 - **Analysis**: it is the user's. If the approach changes, propose the change; don't rewrite it silently.
 - **Apply section**: when the work needs deployment steps (migrations, configuration, the order in which to release the services), add them as a checklist in order.
 - **Workflow documents**: when the documents of step 1.6 already hold the design and the steps, don't copy them into the note. The checklist keeps high-level milestones that link to them, the apply section links to their steps and change log, and the analysis gets links to them only with the user's OK. The workflow's own skill says how its documents and the note fit together; follow it.
-- **Status**: when it changes (blocked, in review, done), propose the change with its reason and apply it with `TASKS set-status` after the user's OK. Never edit the status or its reason by hand: the script checks the workflow and writes the history.
+- **Status**: when it changes (blocked, in review, done), propose the change with its reason and apply it with `TASKS set-status` after the user's OK. Never edit the status or its reason by hand: the script checks the workflow and writes the history. If the user already changed it by hand (in Obsidian), TASKS reports it: ask them why and record it with `TASKS set-status <ref> --record --reason "<why>"`, which checks the change and writes its history line with the date of their edit.
 - **Other fields**: change priority, due date, contacts, projects and relations with `TASKS set <ref> field=value`.
 - **Related tasks**: after a status change, run `TASKS relations <ref>`.
   - If all the subtasks of the parent are now in a final status, propose closing the parent.

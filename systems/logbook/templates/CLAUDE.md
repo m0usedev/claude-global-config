@@ -19,7 +19,8 @@ Properties:
 | `$field_date` | The day. |
 | `$field_summary` | Short summary of the day, written when it is closed. |
 | `$field_content` | List of what the day contains: topics, tasks touched, small tasks. |
-| `$field_tasks`, `$field_projects` | Links to the tasks worked on that day and to their projects. `LOGBOOK add/log --task` fills them. |
+| `$field_tasks`, `$field_projects` | Links to the tasks worked on that day and to their projects. `LOGBOOK add/log --task` fills them, and `--project` adds a project without a task. |
+| `$field_contacts` | Links to the people the day's work was with (a meeting, a call), from `LOGBOOK add/log/micro --contact`. |
 | `$field_closed` | `true` once the day is closed. |
 
 Sections:
@@ -30,6 +31,8 @@ Sections:
 4. `# $heading_closing`: what was left pending when the day was closed, each item with its status and why (`- [ ] item — reason`). The next day starts from this list.
 
 Use LOGBOOK to create days, add items and entries, promote small tasks and close the day. Write free text (definitions, executions, longer journal entries) directly.
+
+Projects and contacts are terms of the vault's shared catalogs (`Catálogo/`, kept by docs or tasks): `--project` and `--contact` accept a name or an alias, and stop if the term doesn't exist. Ask the user before creating it with `python3 ~/.claude/scripts-tools/internal/notes.py catalog add <catalog> "<name>" --description "..."`. Days and times are the vault's (the `timezone` option).
 
 ### Links
 

@@ -1,7 +1,7 @@
 {
   "id": "logbook",
   "name": "Logbook",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "A note per day: what to do today, small tasks that come up, a journal written by you and Claude, and the closing of the day with what is left and why",
   "requires": {
     "obsidian": "recommended",
@@ -17,6 +17,10 @@
     "history": {
       "type": "choice", "options": ["claude-commits", "obsidian-git", "manual"], "default": "claude-commits",
       "description": "Who keeps the git history of the notes: Claude after each change, the Obsidian Git plugin, or you"
+    },
+    "timezone": {
+      "type": "timezone", "default": "machine",
+      "description": "Time zone of the dates and times written in the notes, the same for every system of a vault (default: this machine's)"
     }
   },
   "permissions": { "read": "allow", "edit": "allow" },

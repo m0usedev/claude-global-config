@@ -6,24 +6,40 @@ and generate the files that depend on the options (status diagram, template note
 Claude runs it from the tasks skills. Standard library only.
 
 Usage (every command accepts --path INSTANCE; without it, the registered tasks instance is used):
-  tasks.py new --title T --priority P --type X --contact C [--contact C2] [--project P]... [--difficulty D]
+  tasks.py new --title T --description D --priority P --type X --contact C [--contact C2] [--project P]... [--difficulty D]
                [--status S --reason R] [--id ID] [--url URL] [--due YYYY-MM-DD] [--parent REF]
                [--depends-on REF]... [--related REF]... [--create-missing] [--json]
   tasks.py show REF [--json]              fields and relations of a task (REF: id, title or path)
-  tasks.py find TEXT [--json]             tasks whose id or title contains TEXT
+  tasks.py find TEXT [--json]             tasks whose id, title or description contains TEXT
   tasks.py list [--open] [--status S]... [--project P] [--contact C] [--parent REF] [--json]
   tasks.py set-status REF --to S --reason R
+  tasks.py set-status REF --record --reason R
+                                          the status was changed by hand: log that change (the date is the one of
+                                          the edit) with its reason, after checking the workflow allows it
   tasks.py set-personal-status REF --to S   (empty S clears it; new values are added to the list)
-  tasks.py set REF FIELD=VALUE...         priority, difficulty, task_type, due_date, url, parent,
+  tasks.py set REF FIELD=VALUE...         description, priority, difficulty, task_type, due_date, url, parent,
                                           projects, contacts, depends_on, related (lists: comma separated)
   tasks.py relations REF [--json]         parent, subtasks, dependencies, dependents and related tasks
   tasks.py order REF [--json]             development order of the subtasks (or of the dependency chain)
-  tasks.py contacts | projects [--json]
-  tasks.py new-contact NAME [--company C] [--role R]
-  tasks.py new-project NAME [--local-path DIR] [--repository OWNER/REPO]
+  tasks.py contacts | projects [--json]   name, description, aliases and own fields (terms of the shared
+                                          catalogs, once the instance uses them; an alias resolves to its term)
+  tasks.py new-contact NAME [--company C] [--role R] [--description D] [--alias A]...
+  tasks.py new-project NAME [--from DIR] [--repository OWNER/REPO] [--description D] [--alias A]...
+                                          --from: the project's code folder; its repo is saved, and its folder
+                                          name as an alias, so every machine recognises it (no paths are saved)
   tasks.py states [--mermaid]             the status workflow in use
   tasks.py render                         regenerate the status note; create the template and the base if missing
+  tasks.py check [--accept]               tasks edited outside the scripts (in Obsidian, or created from the
+                                          template): accepts the valid changes (dates, aliases) and reports the
+                                          ones to fix with the user; prints nothing when all is right. --accept
+                                          takes every task as it is
+  tasks.py touch REF                      record an edit of a task: its dates (the edit's) and its reviewed version
   tasks.py context --cwd DIR              short summary for the session context
+  tasks.py hook post-edit | hook stop     plugin hooks: remember the tasks Claude edits and touch them at the end
+                                          of the turn
+
+Before changing a task edited outside the scripts, every command reviews that edit as `check` does. Dates and times
+are written in the vault's time zone (the timezone option).
 """
 
 import os
@@ -36,43 +52,43 @@ import argparse
 import json
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import _style as style
-from _frontmatter import Frontmatter
-from _notes import Note, NoteError, body_link, find_notes, linked_names, safe_filename, within
+from _dates import now_stamp, today as vault_today
+from _frontmatter import Frontmatter, FrontmatterError, join_note, split_note
+from _notes import (ChangeTracker, Note, NoteError, body_link, changed_parts, find_notes, linked_names,
+                    merge_property_types, remember_edit, safe_filename, take_edits, within)
 from _paths import resolve, to_stored_path
+from _shared_catalogs import CatalogError, Catalogs, catalog_announcer, fold, missing_project_line
 from _systems import Instance, SystemsError, load_instance
 
 SYSTEM_ID = "tasks"
 FILE_CLASS = "fileClass"
 ALIASES = "aliases"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$")
 # Canonical fields of a task note, in the order they are written
-TASK_FIELDS = ("id", "priority", "status", "status_reason", "personal_status", "difficulty", "task_type",
-               "due_date", "end_date", "created", "projects", "contacts", "url", "parent", "depends_on", "related")
+TASK_FIELDS = ("id", "description", "priority", "status", "status_reason", "personal_status", "difficulty",
+               "task_type", "due_date", "end_date", "created", "modified", "metadata_modified", "projects", "contacts",
+               "url", "parent", "depends_on", "related")
+# Dates the scripts keep: a change in them alone isn't an edit
+STAMP_FIELDS = ("created", "modified", "metadata_modified")
 LIST_FIELDS = {"projects", "contacts", "depends_on", "related"}
 TASK_LINK_FIELDS = {"parent", "depends_on", "related"}
-SETTABLE_FIELDS = {"priority", "difficulty", "task_type", "due_date", "url", "parent", "projects", "contacts",
-                   "depends_on", "related"}
+SETTABLE_FIELDS = {"description", "priority", "difficulty", "task_type", "due_date", "url", "parent", "projects",
+                   "contacts", "depends_on", "related"}
 # Fields validated against an option list of the instance
 CHOICE_OPTIONS = {"priority": "priorities", "difficulty": "difficulties", "task_type": "task_types"}
-PROPERTY_TYPES = {"due_date": "date", "end_date": "date", "created": "date", "projects": "multitext",
-                  "contacts": "multitext", "depends_on": "multitext", "related": "multitext"}
+PROPERTY_TYPES = {"due_date": "date", "end_date": "datetime", "created": "datetime", "modified": "datetime",
+                  "metadata_modified": "datetime", "projects": "multitext", "contacts": "multitext",
+                  "depends_on": "multitext", "related": "multitext"}
 DUE_SOON_DAYS = 7
 
 
 class TaskError(Exception):
     """A task operation can't be done with the data given (unknown task, invalid value, forbidden status change...)."""
-
-
-def today() -> str:
-    return date.today().isoformat()
-
-
-def now() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
 # --- Workflow ---------------------------------------------------------------------------------
@@ -126,6 +142,19 @@ class TaskBook:
         self.instance = instance
         self.root = instance.path
         self.workflow = Workflow.from_dict(instance.options["workflow"])
+        self.tracker = ChangeTracker(self.root)
+        # Instances before 1.4.0 have no modified dates: their edits aren't reviewed until they are migrated
+        self.reviews = "modified" in instance.config.get("labels", {}).get("fields", {})
+
+    # Dates, in the vault's time zone
+
+    def stamp(self) -> str:
+        """Now, as the dates of a task are written: `2026-12-20T22:53:37`."""
+        return now_stamp(self.root)
+
+    def history_time(self, stamp: str | None = None) -> str:
+        """A moment as the history lines write it: `2026-12-20 22:53`."""
+        return (stamp or self.stamp())[:16].replace("T", " ")
 
     # Labels and folders
 
@@ -140,8 +169,37 @@ class TaskBook:
 
     # Reading notes
 
+    def catalog_of(self, folder_key: str) -> tuple[Catalogs, str] | None:
+        """
+        The shared catalog that holds the contacts or the projects, and its name, when the instance uses catalogs
+        (its folder is inside the catalogs folder of the vault). None for an instance not migrated yet.
+        """
+        labels = self.instance.config.get("labels", {}).get("catalog")
+        if not labels or folder_key not in ("contacts", "projects"):
+            return None
+        catalogs = Catalogs(self.root, labels,
+                            descriptions=self.instance.config.get("labels", {}).get("catalog_descriptions"))
+        folder = self.folder(folder_key)
+        return (catalogs, folder.name) if folder.parent.resolve() == catalogs.root.resolve() else None
+
+    def ensure_catalog(self, folder_key: str) -> tuple[Catalogs, str] | None:
+        """The catalog of contacts or projects, created with its index if it doesn't exist yet."""
+        found = self.catalog_of(folder_key)
+        if found:
+            catalogs, name = found
+            descriptions = self.instance.config.get("labels", {}).get("catalog_descriptions", {})
+            catalogs.ensure_type(name, descriptions.get(name, ""))
+        return found
+
     def notes_of(self, folder_key: str, class_key: str) -> list[Note]:
-        """Notes of a folder whose fileClass is the one of `class_key` (task, contact, project)."""
+        """
+        Notes of a folder whose fileClass is the one of `class_key` (task, contact, project). Contacts and projects
+        in a shared catalog are every term of it, whatever their fileClass (other systems add terms too).
+        """
+        found = self.catalog_of(folder_key)
+        if found:
+            catalogs, name = found
+            return [Note.read(path) for path in catalogs.terms(name)] if catalogs.type_folder(name).is_dir() else []
         value = self.text("values", class_key)
         notes = [Note.read(path) for path in find_notes(self.folder(folder_key))]
         return [note for note in notes if note.frontmatter.get(FILE_CLASS) == value]
@@ -174,9 +232,25 @@ class TaskBook:
         raise TaskError(f"'{ref}' matches several tasks: {', '.join(task.name for task in partial)}")
 
     def named(self, folder_key: str, class_key: str, name: str) -> Note | None:
-        """A contact or project note by name (case-insensitive), or None if there is none."""
+        """
+        A contact or project note by name, or None if there is none. In a shared catalog, the name is compared
+        without case or accents and an alias of a term gives that term; before the migration, case-insensitive.
+        """
+        found = self.catalog_of(folder_key)
+        if found:
+            catalogs, catalog = found
+            if not catalogs.type_folder(catalog).is_dir():
+                return None
+            path = catalogs.resolve(catalog, name)
+            return Note.read(path) if path else None
         wanted = name.strip().lower().removeprefix("[[").removesuffix("]]")
         return next((note for note in self.notes_of(folder_key, class_key) if note.name.lower() == wanted), None)
+
+    def links_to(self, note: Note, key: str, folder_key: str, class_key: str, name: str) -> bool:
+        """Whether a contacts or projects field of a task points to `name` (or to the term it is an alias of)."""
+        term = self.named(folder_key, class_key, name)
+        wanted = fold(term.name if term else name)
+        return any(fold(linked) == wanted for linked in self.links(note, key))
 
     # Values
 
@@ -214,33 +288,46 @@ class TaskBook:
             raise TaskError(f"{kind} '{name}' doesn't exist (existing: {existing}). Create it with --create-missing")
         return self.create_contact(name) if kind == "contact" else self.create_project(name)
 
-    def create_contact(self, name: str, company: str = "", role: str = "") -> Note:
-        path = self.folder("contacts") / f"{safe_filename(name)}.md"
+    def create_term(self, folder_key: str, class_key: str, name: str, values: dict, description: str = "",
+                    aliases: list[str] = ()) -> Note:
+        """A new contact or project: a term of its shared catalog (its `catalog` field says what it is; the index is
+        updated) or, before the migration to catalogs, a note in its own folder marked with its fileClass."""
+        path = self.folder(folder_key) / f"{safe_filename(name)}.md"
         if path.exists():
-            raise TaskError(f"the contact {path.stem} already exists")
-        frontmatter = Frontmatter.from_dict({self.field("company"): company or None, self.field("role"): role or None,
-                                             FILE_CLASS: self.text("values", "contact")})
-        note = Note(path, frontmatter, "")
+            raise TaskError(f"the {class_key} {path.stem} already exists")
+        found = self.ensure_catalog(folder_key)
+        if found:
+            catalogs, catalog = found
+            try:
+                return Note.read(catalogs.add_term(catalog, name, description, extra=values, aliases=list(aliases)))
+            except CatalogError as error:
+                raise TaskError(str(error)) from error
+        values = {**values, FILE_CLASS: self.text("values", class_key)}
+        note = Note(path, Frontmatter.from_dict(values), "")
         note.save()
         return note
 
-    def create_project(self, name: str, local_path: str = "", repository: str = "") -> Note:
-        path = self.folder("projects") / f"{safe_filename(name)}.md"
-        if path.exists():
-            raise TaskError(f"the project {path.stem} already exists")
-        stored = to_stored_path(local_path) if local_path else None
-        frontmatter = Frontmatter.from_dict({self.field("local_path"): stored, self.field("repository"): repository or None,
-                                             FILE_CLASS: self.text("values", "project")})
-        note = Note(path, frontmatter, "")
-        note.save()
-        return note
+    def create_contact(self, name: str, company: str = "", role: str = "", description: str = "",
+                       aliases: list[str] = ()) -> Note:
+        return self.create_term("contacts", "contact", name,
+                                {self.field("company"): company or None, self.field("role"): role or None}, description,
+                                aliases)
+
+    def create_project(self, name: str, folder: Path | None = None, repository: str = "", description: str = "",
+                       aliases: list[str] = ()) -> Note:
+        """A new project. With `folder` (its code), the repo and the folder name are taken from it."""
+        values = {self.field("repository"): repository or None}
+        found = self.catalog_of("projects")
+        if folder is not None and found:
+            values, aliases = found[0].project_values(name, folder, repository, aliases)
+        return self.create_term("projects", "project", name, values, description, aliases)
 
     # Creating a task
 
-    def history_line(self, previous: str, current: str, reason: str) -> str:
+    def history_line(self, previous: str, current: str, reason: str, stamp: str | None = None) -> str:
         """A line of the history: `- 2026-11-23 10:15 · pendiente → en_curso · reason` (no previous status when created)."""
         change = f"{previous} → {current}" if previous else f"→ {current}"
-        return f"- {now()} · {change} · {reason}"
+        return f"- {self.history_time(stamp)} · {change} · {reason}"
 
     def task_body(self, remote_link: str, history: str) -> str:
         """Sections of a new task note, with one subsection per area in the analysis and the technical summary."""
@@ -256,7 +343,8 @@ class TaskBook:
         lines += [f"# {heading('apply')}", "", f"# {heading('history')}", "", history, ""]
         return "\n".join(lines)
 
-    def create_task(self, title: str, priority: str, task_type: str, contacts: list[str], projects: list[str],
+    def create_task(self, title: str, description: str, priority: str, task_type: str, contacts: list[str],
+                    projects: list[str],
                     difficulty: str | None = None, status: str | None = None, reason: str | None = None,
                     task_id: str | None = None, url: str | None = None, due: str | None = None,
                     parent: str | None = None, depends_on: list[str] = (), related: list[str] = (),
@@ -268,6 +356,8 @@ class TaskBook:
         tasks = self.tasks()
 
         # Validate everything first
+        if not description.strip():
+            raise TaskError(f"a task needs a {self.field('description')}: one line saying what it is about")
         if not contacts:
             raise TaskError(f"a task needs at least one {self.field('contacts')}")
         self.check_choice("priority", priority)
@@ -298,9 +388,12 @@ class TaskBook:
         reason = reason or self.text("texts", "created_reason")
         remote_name = f"{task_id} {self.text('names', 'remote_note')}"
         remote_link = body_link(remote_name, self.text('texts', 'remote_link')) if url else ""
+        stamp = self.stamp()
         values = {
-            "id": task_id, "priority": priority, "status": status, "status_reason": reason, "personal_status": None,
-            "difficulty": difficulty, "task_type": task_type, "due_date": due, "end_date": None, "created": today(),
+            "id": task_id, "description": description.strip(), "priority": priority, "status": status,
+            "status_reason": reason, "personal_status": None, "difficulty": difficulty, "task_type": task_type,
+            "due_date": due, "end_date": stamp if status in self.workflow.final else None, "created": stamp,
+            "modified": stamp, "metadata_modified": stamp,
             "projects": [f"[[{note.name}]]" for note in project_notes],
             "contacts": [f"[[{note.name}]]" for note in contact_notes],
             "url": url, "parent": f"[[{parent_note.name}]]" if parent_note else None,
@@ -313,8 +406,9 @@ class TaskBook:
         for key in TASK_FIELDS:
             frontmatter.set(self.field(key), values[key])
         frontmatter.set(FILE_CLASS, self.text("values", "task"))
-        note = Note(path, frontmatter, self.task_body(remote_link, self.history_line("", status, reason)))
+        note = Note(path, frontmatter, self.task_body(remote_link, self.history_line("", status, reason, stamp)))
         note.save()
+        self.tracker.record([note.path])
         (path.parent / self.text("folders", "resources")).mkdir(exist_ok=True)
         if url:
             remote_body = f"# {self.text('headings', 'remote')}\n\n{url}\n\n## {self.text('headings', 'comments')}\n"
@@ -327,16 +421,45 @@ class TaskBook:
         """Changes the status if the workflow allows it, with a new reason, and logs the change in the history."""
         if not reason.strip():
             raise TaskError(f"a status change needs a reason ({self.field('status_reason')})")
+        self.prepare(note)
         current = str(self.get(note, "status") or "")
         self.workflow.check(current, target)
+        self.apply_status(note, current, target, reason.strip(), self.stamp())
+        self.save(note, body_changed=True)
+
+    def apply_status(self, note: Note, previous: str, target: str, reason: str, stamp: str) -> None:
+        """The status, its reason, the end date and the history line of a status change made at `stamp`."""
         note.frontmatter.set(self.field("status"), target)
-        note.frontmatter.set(self.field("status_reason"), reason.strip())
+        note.frontmatter.set(self.field("status_reason"), reason)
         if target in self.workflow.final:
-            note.frontmatter.set(self.field("end_date"), today())
-        elif current in self.workflow.final:
+            note.frontmatter.set(self.field("end_date"), stamp)
+        elif previous in self.workflow.final:
             note.frontmatter.set(self.field("end_date"), None)
-        self.append_history(note, self.history_line(current, target, reason.strip()))
-        note.save()
+        self.append_history(note, self.history_line(previous, target, reason, stamp))
+
+    def record_status(self, note: Note, reason: str) -> str:
+        """
+        Logs a status change made by hand (in Obsidian): the history line, the reason and the end date, dated at the
+        edit, after checking the workflow allows it. The status itself was already changed. Returns the change.
+        """
+        if not reason.strip():
+            raise TaskError(f"a status change needs a reason ({self.field('status_reason')})")
+        before = self.reviewed_frontmatter(note)
+        if before is None:
+            raise TaskError(f"{note.name} has no reviewed version on record to compare its status with")
+        previous, current = str(before.get(self.field("status")) or ""), str(self.get(note, "status") or "")
+        if previous == current:
+            raise TaskError(f"the status of {note.name} is still '{current}', as in its reviewed version")
+        self.workflow.check(previous, current)
+        stamp = self.tracker.edit_date(note.path)
+        self.apply_status(note, previous, current, reason.strip(), stamp)
+        problems = self.validate(note)
+        if problems:
+            raise TaskError(f"{note.name}: " + "; ".join(problems))
+        note.frontmatter.set(self.field("modified"), stamp)
+        note.frontmatter.set(self.field("metadata_modified"), stamp)
+        self.write(note)
+        return f"{previous} → {current}"
 
     def append_history(self, note: Note, line: str) -> None:
         heading = self.text("headings", "history")
@@ -349,10 +472,11 @@ class TaskBook:
         value = value.strip()
         note.frontmatter.set(self.field("personal_status"), value or None)
         known = self.instance.options.setdefault("personal_statuses", [])
+        self.prepare(note)
         if value and value not in known:
             known.append(value)
             self.instance.save_config()
-        note.save()
+        self.save(note)
 
     def set_fields(self, note: Note, assignments: dict[str, str], create_missing: bool) -> list[str]:
         """Sets fields by their canonical name. Validates every value before changing the note. Returns what changed."""
@@ -361,9 +485,12 @@ class TaskBook:
             raise TaskError(f"can't set {', '.join(sorted(unknown))}. Fields: {', '.join(sorted(SETTABLE_FIELDS))}. "
                             "The status changes with set-status")
         tasks = self.tasks()
+        self.prepare(note, tasks)
         new_values = {}
         for key, raw in assignments.items():
             raw = raw.strip()
+            if key == "description" and not raw:
+                raise TaskError(f"the {self.field('description')} can't be empty")
             items = [item.strip() for item in raw.split(",") if item.strip()]
             if key in CHOICE_OPTIONS and raw:
                 self.check_choice(key, raw)
@@ -383,8 +510,168 @@ class TaskBook:
                 new_values[key] = raw or None
         for key, value in new_values.items():
             note.frontmatter.set(self.field(key), value)
-        note.save()
+        self.save(note)
         return [f"{self.field(key)} = {value}" for key, value in new_values.items()]
+
+    # Writing and reviewing
+
+    def write(self, note: Note) -> None:
+        """Saves a task and records it as reviewed."""
+        note.save()
+        if self.reviews:
+            self.tracker.record([note.path])
+
+    def save(self, note: Note, body_changed: bool = False) -> None:
+        """Saves a change made by the scripts: its metadata date (and the body's, when the body changed)."""
+        if not self.reviews:
+            note.save()
+            return
+        stamp = self.stamp()
+        note.frontmatter.set(self.field("metadata_modified"), stamp)
+        if body_changed:
+            note.frontmatter.set(self.field("modified"), stamp)
+        self.write(note)
+
+    def reviewed_frontmatter(self, note: Note) -> Frontmatter | None:
+        """The properties of the last reviewed version of a task, or None if there is none."""
+        text = self.tracker.baseline(note.path)
+        if text is None:
+            return None
+        try:
+            return split_note(text)[0]
+        except (FrontmatterError, ValueError):
+            return None
+
+    def history_lines(self, text: str) -> list[str]:
+        """The lines of the history section of a task's text."""
+        try:
+            note = Note(Path("task.md"), *split_note(text))
+            return [line.strip() for line in note.section(self.text("headings", "history"), level=1).splitlines()
+                    if line.strip().startswith("- ")]
+        except (NoteError, FrontmatterError, ValueError):
+            return []
+
+    def validate(self, note: Note, tasks: list[Note] | None = None) -> list[str]:
+        """
+        What is wrong in the properties of a task: values outside the options, the workflow or the catalogs, dates in
+        the wrong format, missing links. A contact or project written as an alias (or with other case or accents) is
+        set to its term's name, which isn't a problem.
+        """
+        problems = []
+        if not str(self.get(note, "id") or "").strip():
+            problems.append(f"no {self.field('id')}")
+        for key, option in CHOICE_OPTIONS.items():
+            value, allowed = self.get(note, key), self.instance.options.get(option, [])
+            if value and allowed and value not in allowed:
+                problems.append(f"{self.field(key)} '{value}' is not one of {', '.join(allowed)}")
+        status = self.get(note, "status")
+        if status not in self.workflow.states:
+            problems.append(f"{self.field('status')} '{status}' is not one of {', '.join(self.workflow.states)}")
+        due = self.get(note, "due_date")
+        if due and not DATE.match(str(due)):
+            problems.append(f"{self.field('due_date')} '{due}' is not YYYY-MM-DD")
+        for key in ("end_date", *STAMP_FIELDS):
+            value = self.get(note, key)
+            if value and not DATE_TIME.match(str(value)):
+                problems.append(f"{self.field(key)} '{value}' is not YYYY-MM-DDTHH:MM")
+        for key, kind in (("contacts", "contact"), ("projects", "project")):
+            names, fixed = self.links(note, key), []
+            if key == "contacts" and not names:
+                problems.append(f"no {self.field('contacts')}")
+            for name in names:
+                term = self.named(key, kind, name)
+                if term is None:
+                    problems.append(f"{self.field(key)} '{name}' is not in the catalog")
+                fixed.append(f"[[{term.name if term else name}]]")
+            if names and fixed != [f"[[{name}]]" for name in names]:
+                note.frontmatter.set(self.field(key), fixed)
+        known = {task.name for task in (tasks if tasks is not None else self.tasks())}
+        for key in TASK_LINK_FIELDS:
+            missing = [name for name in self.links(note, key) if name not in known]
+            if missing:
+                problems.append(f"{self.field(key)}: no task named {', '.join(missing)}")
+        return problems
+
+    def status_problems(self, note: Note, before: Frontmatter, before_text: str) -> list[str]:
+        """A status changed by hand needs a status the workflow allows and its history line with the reason."""
+        previous, current = str(before.get(self.field("status")) or ""), str(self.get(note, "status") or "")
+        if previous == current or current not in self.workflow.states:
+            return []
+        if previous in self.workflow.states and current not in self.workflow.allowed(previous):
+            return [f"{self.field('status')} changed by hand from '{previous}' to '{current}', which the workflow "
+                    f"doesn't allow: set it back, or ask the user which status it really is"]
+        added = set(self.history_lines(join_note(note.frontmatter, note.body))) - set(self.history_lines(before_text))
+        if not any(f"{previous} → {current}" in line for line in added):
+            return [f"{self.field('status')} changed by hand from '{previous}' to '{current}' without its history "
+                    f'line: ask the user why, then TASKS set-status "{note.name}" --record --reason "<why>"']
+        return []
+
+    def review(self, note: Note, tasks: list[Note] | None = None) -> list[str]:
+        """
+        Reviews a task edited outside the scripts, or created by hand. If its change is valid, it is accepted: its
+        dates become the edit's (body and metadata apart), aliases become term names and it is recorded as reviewed.
+        Otherwise returns what has to be fixed with the user, and the task stays pending.
+        """
+        before_text = self.tracker.baseline(note.path)
+        before = self.reviewed_frontmatter(note)
+        problems = self.validate(note, tasks)
+        if before is not None:
+            problems += self.status_problems(note, before, before_text or "")
+        if problems:
+            return problems
+        self.touch(note)
+        return []
+
+    def touch(self, note: Note) -> list[str]:
+        """
+        Dates an edit: `modified` if the body changed, `metadata_modified` if the properties did (not counting the
+        dates), both at the moment of the edit. Records the task as reviewed. Returns the fields it set.
+        """
+        ignored = {self.field(key) for key in STAMP_FIELDS}
+        text = join_note(note.frontmatter, note.body)
+        body_changed, meta_changed = changed_parts(self.tracker.baseline(note.path), text, ignored)
+        stamp, done = self.tracker.edit_date(note.path), []
+        if body_changed:
+            note.frontmatter.set(self.field("modified"), stamp)
+            done.append(self.field("modified"))
+        if meta_changed:
+            note.frontmatter.set(self.field("metadata_modified"), stamp)
+            done.append(self.field("metadata_modified"))
+        self.write(note)
+        return done
+
+    def prepare(self, note: Note, tasks: list[Note] | None = None) -> None:
+        """Before a script changes a task: an edit made outside the scripts is reviewed first, or the change stops."""
+        if self.reviews and self.tracker.unreviewed([note.path]):
+            problems = self.review(note, tasks)
+            if problems:
+                raise TaskError(f"{note.name} was edited outside the scripts and needs review first: "
+                                + "; ".join(problems))
+
+    def check(self, accept: bool = False) -> list[str]:
+        """
+        Reviews every task edited outside the scripts or created by hand (see `review`). Returns one line per task
+        that needs the user, plus the tasks without a description. With `accept`, takes every task as it is.
+        """
+        if not self.reviews:
+            return []
+        tasks = self.tasks()
+        paths = [task.path for task in tasks]
+        if accept:
+            self.tracker.changed(paths, accept=True)
+            return []
+        changed, unknown = self.tracker.classify(paths)
+        found = []
+        for path in changed + unknown:
+            note = Note.read(path)
+            problems = self.review(note, tasks)
+            if problems:
+                found.append(f"{note.name}: " + "; ".join(problems))
+        missing = [task.name for task in tasks if not str(self.get(task, "description") or "").strip()]
+        if missing:
+            found.append(f"without {self.field('description')} (propose one when the task is opened): "
+                         + ", ".join(missing))
+        return found
 
     # Relations
 
@@ -465,7 +752,8 @@ class TaskBook:
             frontmatter.set(self.field(key), [] if key in LIST_FIELDS else None)
         frontmatter.set(self.field("status"), self.workflow.initial)
         frontmatter.set(self.field("status_reason"), self.text("texts", "created_reason"))
-        frontmatter.set(self.field("created"), "{{date:YYYY-MM-DD}}")
+        for key in STAMP_FIELDS:
+            frontmatter.set(self.field(key), "{{date:YYYY-MM-DDTHH:mm}}")
         frontmatter.set(FILE_CLASS, self.text("values", "task"))
         history = f"- {{{{date:YYYY-MM-DD}}}} {{{{time:HH:mm}}}} · → {self.workflow.initial} · {self.text('texts', 'created_reason')}"
         path = self.folder("templates") / f"{self.text('names', 'task_template')}.md"
@@ -476,8 +764,8 @@ class TaskBook:
         status = self.field("status")
         task_class = self.text("values", "task")
         tasks_folder = self.text("folders", "tasks")
-        columns = ["file.name"] + [self.field(key) for key in ("priority", "status", "status_reason", "due_date",
-                                                                "projects", "contacts", "personal_status")]
+        columns = ["file.name"] + [self.field(key) for key in ("description", "priority", "status", "status_reason",
+                                                                "due_date", "projects", "contacts", "personal_status")]
         order = [f"      - {column}" for column in columns]
         # Each filter is a Bases expression; in YAML it goes between single quotes because it contains double quotes
         not_final = [f"        - '{status} != \"{state}\"'" for state in self.workflow.final]
@@ -505,19 +793,9 @@ class TaskBook:
         ])
 
     def merge_property_types(self) -> bool:
-        """Adds the property types of the task fields to .obsidian/types.json, without changing existing ones."""
-        obsidian = self.root / ".obsidian"
-        if not obsidian.is_dir():
-            return False
-        path = obsidian / "types.json"
-        data = json.loads(path.read_text()) if path.exists() else {"types": {}}
-        types = data.setdefault("types", {})
-        missing = {self.field(key): kind for key, kind in PROPERTY_TYPES.items() if self.field(key) not in types}
-        if not missing:
-            return False
-        types.update(missing)
-        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        return True
+        """Adds the property types of the task fields to .obsidian/types.json, without changing existing ones
+        (see _notes.merge_property_types)."""
+        return merge_property_types(self.root, {self.field(key): kind for key, kind in PROPERTY_TYPES.items()})
 
     def render(self) -> list[str]:
         """Regenerates the status note (always) and creates the template and the base when they are missing."""
@@ -535,6 +813,9 @@ class TaskBook:
             done.append(f"created {base_path.relative_to(self.root)}")
         if self.merge_property_types():
             done.append("added the property types to .obsidian/types.json")
+        found = [item for item in (self.ensure_catalog(key) for key in ("contacts", "projects")) if item]
+        if found and found[0][0].refresh():  # every catalog is ensured first, then all are refreshed
+            done.append("updated the indexes of the catalogs")
         # After a workflow change, some tasks may have a status that no longer exists
         orphans = [f"{task.name} ({self.get(task, 'status')})" for task in self.tasks()
                    if self.get(task, "status") not in self.workflow.states]
@@ -549,24 +830,51 @@ class TaskBook:
         """Two or three lines: open tasks by status, the ones due soon and the ones of the current project."""
         tasks = self.tasks()
         open_tasks = [task for task in tasks if self.is_open(task)]
+        review = self.review_line()
         if not open_tasks:
-            return ["No open tasks."]
+            return ["No open tasks."] + review + self.current_project_lines(cwd, [])
         counts = [f"{sum(1 for task in open_tasks if self.get(task, 'status') == state)} {state}"
                   for state in self.workflow.states if any(self.get(task, "status") == state for task in open_tasks)]
         lines = [f"{len(open_tasks)} open tasks ({', '.join(counts)})."]
-        limit = (date.today() + timedelta(days=DUE_SOON_DAYS)).isoformat()
+        limit = (vault_today(self.root) + timedelta(days=DUE_SOON_DAYS)).isoformat()
         due = sorted((task for task in open_tasks if str(self.get(task, "due_date") or "9999") <= limit),
                      key=lambda task: str(self.get(task, "due_date")))
         if due:
             lines.append("Due soon: " + "; ".join(f"{task.name} ({self.get(task, 'due_date')})" for task in due[:3]) + ".")
-        for project in self.notes_of("projects", "project"):
-            local = project.frontmatter.get(self.field("local_path"))
-            if local and within(cwd, resolve(str(local))):
-                mine = [task for task in open_tasks if project.name in self.links(task, "projects")]
-                if mine:
-                    shown = "; ".join(f"{task.name} ({self.get(task, 'status')})" for task in mine[:5])
-                    lines.append(f"Tasks of the current project ({project.name}): {shown}.")
-        return lines
+        return lines + review + self.current_project_lines(cwd, open_tasks)
+
+    def review_line(self) -> list[str]:
+        """For the session context: the tasks edited by hand that need the user (the valid edits are accepted)."""
+        try:
+            found = [line for line in self.check() if not line.startswith("without ")]
+        except (TaskError, NoteError, CatalogError, SystemsError, OSError):
+            return []
+        if not found:
+            return []
+        names = ", ".join(line.split(":", 1)[0] for line in found[:5])
+        return [f"Tasks edited outside Claude that need review: {names}. Tell the user, and when they agree run "
+                "`tasks.py check` to see what to fix (tasks:tasks skill)."]
+
+    def current_project_lines(self, cwd: Path, open_tasks: list[Note]) -> list[str]:
+        """The open tasks of the project Claude was opened in, found by its repo or folder name in the catalog."""
+        found = self.catalog_of("projects")
+        if not found:
+            return []
+        catalogs, _ = found
+        project = catalogs.current_project(cwd)
+        if project is None:
+            return []
+        if project.term is None:
+            if catalog_announcer(self.root) != SYSTEM_ID:
+                return []
+            hint = f'TASKS new-project "<name>" --from {to_stored_path(project.folder)} --description "<what it is>"'
+            return [missing_project_line(catalogs, project, hint)]
+        names = catalogs.names_of(project.term)
+        mine = [task for task in open_tasks if {fold(name) for name in self.links(task, "projects")} & names]
+        if not mine:
+            return []
+        shown = "; ".join(f"{task.name} ({self.get(task, 'status')})" for task in mine[:5])
+        return [f"Tasks of the current project ({project.term.stem}): {shown}."]
 
 
 # --- Output --------------------------------------------------------------------------------------
@@ -579,7 +887,8 @@ def task_summary(book: TaskBook, note: Note) -> dict:
 
 def print_tasks(book: TaskBook, notes: list[Note]) -> None:
     rows = [[style.paint(note.name, "bold"), str(book.get(note, "status") or ""), str(book.get(note, "priority") or ""),
-             str(book.get(note, "due_date") or "")] for note in notes]
+             str(book.get(note, "due_date") or ""), style.muted(str(book.get(note, "description") or ""))]
+            for note in notes]
     print(style.table(rows) if rows else style.muted("  no tasks"))
 
 
@@ -609,9 +918,9 @@ def command_list(book: TaskBook, args: argparse.Namespace) -> None:
     if args.status:
         notes = [note for note in notes if book.get(note, "status") in args.status]
     if args.project:
-        notes = [note for note in notes if any(args.project.lower() == name.lower() for name in book.links(note, "projects"))]
+        notes = [note for note in notes if book.links_to(note, "projects", "projects", "project", args.project)]
     if args.contact:
-        notes = [note for note in notes if any(args.contact.lower() == name.lower() for name in book.links(note, "contacts"))]
+        notes = [note for note in notes if book.links_to(note, "contacts", "contacts", "contact", args.contact)]
     if args.parent:
         parent = book.find(args.parent)
         notes = [note for note in notes if parent.name in book.links(note, "parent")]
@@ -621,7 +930,7 @@ def command_list(book: TaskBook, args: argparse.Namespace) -> None:
 
 def command_new(book: TaskBook, args: argparse.Namespace) -> None:
     note = book.create_task(
-        title=args.title, priority=args.priority, task_type=args.type, contacts=args.contact, projects=args.project,
+        title=args.title, description=args.description, priority=args.priority, task_type=args.type, contacts=args.contact, projects=args.project,
         difficulty=args.difficulty, status=args.status, reason=args.reason, task_id=args.id, url=args.url, due=args.due,
         parent=args.parent, depends_on=args.depends_on, related=args.related, create_missing=args.create_missing,
     )
@@ -652,15 +961,59 @@ def command_order(book: TaskBook, args: argparse.Namespace) -> None:
 
 
 def command_people(book: TaskBook, args: argparse.Namespace) -> None:
+    """Contacts or projects with their description, aliases and own fields (not the ids and dates of the catalog)."""
     kind = "contact" if args.command == "contacts" else "project"
     notes = book.notes_of(args.command, kind)
-    data = [{"name": note.name, **{key: note.frontmatter.get(key) for key in note.frontmatter.keys() if key != FILE_CLASS}}
-            for note in notes]
-    output(data, args.json, lambda: print("\n".join(f"  {note.name}" for note in notes) or style.muted("  none")))
+    found = book.catalog_of(args.command)
+    labels = found[0].labels if found else {}
+    hidden = {FILE_CLASS, *(labels.get(key) for key in ("id", "catalog", "created", "modified", "metadata_modified"))}
+    description_key, aliases_key = labels.get("description", "description"), labels.get("aliases", "aliases")
+    data = []
+    for note in notes:
+        meta = note.frontmatter
+        data.append({"name": note.name, "description": meta.get(description_key) or "",
+                     "aliases": [str(alias) for alias in meta.get_list(aliases_key)],
+                     **{key: meta.get(key) for key in meta.keys() if key not in hidden | {description_key, aliases_key}}})
+
+    def show() -> None:
+        if not data:
+            print(style.muted("  none"))
+        for row in data:
+            aliases = f" (aliases: {', '.join(row['aliases'])})" if row["aliases"] else ""
+            print(f"  {row['name']}{aliases}: {row['description'] or '-'}")
+    output(data, args.json, show)
+
+
+def hook_post_edit(data: dict) -> None:
+    """PostToolUse (Edit/Write): remembers a task note Claude edited, to date it at the end of the turn."""
+    book = TaskBook(load_instance(SYSTEM_ID, None))
+    folder = book.folder("tasks")
+    remember_edit(SYSTEM_ID, data, lambda path: within(path, folder))
+
+
+def hook_stop(data: dict) -> None:
+    """Stop: reviews the tasks Claude edited during the turn (dates them, or leaves them pending for check)."""
+    paths = take_edits(SYSTEM_ID, data)
+    if not paths:
+        return
+    book = TaskBook(load_instance(SYSTEM_ID, None))
+    if not book.reviews:
+        return
+    tasks = book.tasks()
+    for task in tasks:
+        if task.path.resolve() in {path.resolve() for path in paths} and not book.tracker.is_recorded(task.path):
+            book.review(task, tasks)
 
 
 def run(args: argparse.Namespace) -> None:
     """Runs the chosen command on the tasks instance."""
+    if args.command == "hook":
+        try:
+            data = json.loads(sys.stdin.read() or "{}")
+            (hook_post_edit if args.event == "post-edit" else hook_stop)(data)
+        except Exception as error:  # noqa: BLE001 - a hook must never break the session
+            print(f"tasks hook {args.event} failed: {error}", file=sys.stderr)
+        return
     book = TaskBook(load_instance(SYSTEM_ID, args.path))
     command = args.command
     if command == "new":
@@ -670,14 +1023,30 @@ def run(args: argparse.Namespace) -> None:
         output({**task_summary(book, note), "relations": book.relations(note)}, args.json, lambda: print_task(book, note))
     elif command == "find":
         wanted = args.text.lower()
-        notes = [note for note in book.tasks() if wanted in note.name.lower() or wanted in str(book.get(note, "id")).lower()]
+        notes = [note for note in book.tasks() if wanted in note.name.lower() or wanted in str(book.get(note, "id")).lower()
+                 or wanted in str(book.get(note, "description") or "").lower()]
         output([task_summary(book, note) for note in notes], args.json, lambda: print_tasks(book, notes))
     elif command == "list":
         command_list(book, args)
     elif command == "set-status":
         note = book.find(args.ref)
-        book.set_status(note, args.to, args.reason)
-        print(style.success(f"{note.name}: {args.to}"))
+        if args.record:
+            print(style.success(f"{note.name}: {book.record_status(note, args.reason)} (logged)"))
+        elif not args.to:
+            raise TaskError("give the new status with --to, or --record for a status already changed by hand")
+        else:
+            book.set_status(note, args.to, args.reason)
+            print(style.success(f"{note.name}: {args.to}"))
+    elif command == "check":
+        found = book.check(args.accept)
+        if found:
+            print("\n".join(found))
+    elif command == "touch":
+        note = book.find(args.ref)
+        problems = book.review(note)
+        if problems:
+            raise TaskError(f"{note.name}: " + "; ".join(problems))
+        print(style.success(f"{note.name}: reviewed"))
     elif command == "set-personal-status":
         note = book.find(args.ref)
         book.set_personal_status(note, args.to)
@@ -694,10 +1063,11 @@ def run(args: argparse.Namespace) -> None:
     elif command in ("contacts", "projects"):
         command_people(book, args)
     elif command == "new-contact":
-        note = book.create_contact(args.name, args.company, args.role)
+        note = book.create_contact(args.name, args.company, args.role, args.description, args.alias)
         print(style.success(f"created {to_stored_path(note.path)}"))
     elif command == "new-project":
-        note = book.create_project(args.name, args.local_path, args.repository)
+        note = book.create_project(args.name, resolve(args.source) if args.source else None, args.repository,
+                                   args.description, args.alias)
         print(style.success(f"created {to_stored_path(note.path)}"))
     elif command == "states":
         print(book.workflow.mermaid() if args.mermaid else book.states_note())
@@ -717,6 +1087,7 @@ def parse_args() -> argparse.Namespace:
 
     new = commands.add_parser("new", parents=[common], help="create a task")
     new.add_argument("--title", required=True)
+    new.add_argument("--description", required=True, help="one line: what the task is about")
     new.add_argument("--priority", required=True)
     new.add_argument("--type", required=True, help="task type")
     new.add_argument("--contact", action="append", default=[], required=True)
@@ -744,7 +1115,8 @@ def parse_args() -> argparse.Namespace:
 
     status = commands.add_parser("set-status", parents=[common])
     status.add_argument("ref")
-    status.add_argument("--to", required=True)
+    status.add_argument("--to")
+    status.add_argument("--record", action="store_true", help="log a status already changed by hand")
     status.add_argument("--reason", required=True)
     personal = commands.add_parser("set-personal-status", parents=[common])
     personal.add_argument("ref")
@@ -760,16 +1132,25 @@ def parse_args() -> argparse.Namespace:
     contact.add_argument("name")
     contact.add_argument("--company", default="")
     contact.add_argument("--role", default="")
+    contact.add_argument("--description", default="", help="one line for the catalog index")
+    contact.add_argument("--alias", action="append", default=[], help="another way to write the name (repeatable)")
     project = commands.add_parser("new-project", parents=[common])
     project.add_argument("name")
-    project.add_argument("--local-path", default="")
+    project.add_argument("--from", dest="source", default="", help="the project's code folder")
     project.add_argument("--repository", default="")
+    project.add_argument("--description", default="", help="one line for the catalog index")
+    project.add_argument("--alias", action="append", default=[], help="another way to write the name (repeatable)")
 
     states = commands.add_parser("states", parents=[common])
     states.add_argument("--mermaid", action="store_true")
     commands.add_parser("render", parents=[common])
+    check = commands.add_parser("check", parents=[common])
+    check.add_argument("--accept", action="store_true", help="take every task as it is")
+    commands.add_parser("touch", parents=[common]).add_argument("ref")
     context = commands.add_parser("context", parents=[common])
     context.add_argument("--cwd", default=os.getcwd())
+    hook = commands.add_parser("hook")
+    hook.add_argument("event", choices=["post-edit", "stop"])
     return parser.parse_args()
 
 
@@ -777,7 +1158,7 @@ def main() -> None:
     args = parse_args()
     try:
         run(args)
-    except (TaskError, NoteError, SystemsError) as error:
+    except (TaskError, NoteError, SystemsError, CatalogError) as error:
         print(style.error(str(error)), file=sys.stderr)
         sys.exit(1)
 

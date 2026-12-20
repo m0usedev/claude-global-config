@@ -17,7 +17,8 @@ Uso:
   manage_workspace                                  menú guiado: muestra la configuración actual y permite
                                                     añadir, editar y quitar carpetas raíz, el usuario de GitHub y los repos
   manage_workspace list                             solo muestra la configuración
-  manage_workspace projects [--fetch]               lista los proyectos de las carpetas raíz y su estado respecto al remoto
+  manage_workspace projects [--fetch]               lista los proyectos de las carpetas raíz, su estado respecto al remoto
+                                                    y su término del catálogo de proyectos, si hay sistemas con catálogos
 
 Sin el menú (para scripts, y para Claude, que no puede manejar el menú):
   manage_workspace add-root <ruta> [--description TEXTO]
@@ -32,13 +33,12 @@ Ver: claude_tools --internal
 
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 import _style as style
 from _paths import is_within, resolve, to_stored_path
-from _workspace import CLAUDE_DIR, Root, Workspace, WorkspaceError
+from _workspace import CLAUDE_DIR, Root, Workspace, WorkspaceError, git_output, origin_repo, project_repo
 
 # Carpetas que nunca son un proyecto en sí y que son costosas de recorrer
 SKIPPED_DIRS = {"node_modules", "venv", ".venv", "__pycache__", "dist", "build", "target", ".cache"}
@@ -47,18 +47,12 @@ SCAN_MAX_DEPTH = 4
 
 # --- Utilidades de git ---------------------------------------------------------
 
-def git(project: Path, *args: str, timeout: int = 20) -> str:
-    """Salida de un comando git en `project`, o un texto vacío si falla."""
-    result = subprocess.run(["git", "-C", str(project), *args], capture_output=True, text=True, timeout=timeout)
-    return result.stdout.strip() if result.returncode == 0 else ""
-
-
 def sync_status(project: Path, fetch: bool) -> str:
     """Rama y cuánto se separa de su upstream, por ejemplo `main ↑1 ↓3` (por delante en amarillo, por detrás en rojo)."""
     if fetch:
-        git(project, "fetch", "--quiet", timeout=60)
-    branch = style.paint(git(project, "branch", "--show-current") or "detached", "cyan")
-    counts = git(project, "rev-list", "--left-right", "--count", "HEAD...@{u}")
+        git_output(project, "fetch", "--quiet", timeout=60)
+    branch = style.paint(git_output(project, "branch", "--show-current") or "detached", "cyan")
+    counts = git_output(project, "rev-list", "--left-right", "--count", "HEAD...@{u}")
     if not counts:
         return f"{branch} {style.muted('no upstream')}"
     ahead, behind = (int(count) for count in counts.split())
@@ -66,14 +60,6 @@ def sync_status(project: Path, fetch: bool) -> str:
         return f"{branch} {style.paint('in sync', 'green')}"
     parts = [style.paint(f"↑{ahead}", "yellow") if ahead else "", style.paint(f"↓{behind} behind", "red", "bold") if behind else ""]
     return f"{branch} " + " ".join(part for part in parts if part)
-
-
-def origin_repo(project: Path) -> str:
-    """`owner/repo` sacado de la URL de origin, si apunta a GitHub."""
-    url = git(project, "remote", "get-url", "origin")
-    if "github.com" not in url:
-        return url
-    return url.split("github.com", 1)[1].lstrip(":/").removesuffix(".git")
 
 
 def find_projects(workspace: Workspace) -> list[Path]:
@@ -187,16 +173,31 @@ def unlink_repo(workspace: Workspace, user_path: str) -> None:
     print(style.success(f"Unlinked {to_stored_path(user_path)}"))
 
 
+def catalog_term(catalogs: list, project: Path, repo: str) -> str:
+    """El término del proyecto en los catálogos de los vaults instalados (`Proyectos/CRM`), o un aviso si no tiene."""
+    for catalog in catalogs:
+        term, _ = catalog.project_term(project, repo)
+        if term:
+            return style.paint(f"{term.parent.name}/{term.stem}", "green")
+    return style.paint("no catalog term", "yellow")
+
+
 def print_projects(workspace: Workspace, fetch: bool) -> None:
-    """Todos los proyectos de las carpetas raíz con su repo (asociado u origin) y su estado respecto al remoto."""
+    """
+    Todos los proyectos de las carpetas raíz con su repo (asociado u origin), su estado respecto al remoto y, si hay
+    sistemas instalados con catálogos, su término del catálogo de proyectos.
+    """
+    from _shared_catalogs import registered_catalogs  # solo hace falta aquí
+
+    catalogs = registered_catalogs()
     print(style.section("Projects"))
     rows = []
     for project in find_projects(workspace):
         # Gana su propia asociación, después su origin y por último la heredada de una carpeta padre (por ejemplo una raíz entera)
-        own_link = workspace.repos.get(to_stored_path(project), "")
-        repo = own_link or origin_repo(project) or workspace.linked_repo(project)
+        repo = project_repo(project, workspace)
         status = sync_status(project, fetch) if (project / ".git").exists() else style.muted("not a git repo")
-        rows.append([style.paint(to_stored_path(project), "bold"), style.paint(repo, "cyan") if repo else style.muted("no repo"), status])
+        row = [style.paint(to_stored_path(project), "bold"), style.paint(repo, "cyan") if repo else style.muted("no repo"), status]
+        rows.append(row + ([catalog_term(catalogs, project, repo)] if catalogs else []))
     print(style.table(rows) if rows else style.muted("  no projects found under the roots"))
     print()
 

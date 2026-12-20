@@ -1,5 +1,5 @@
 {
-  "description": "Tells Claude where the documentation vaults of this machine are",
+  "description": "Tells Claude where the documentation vaults are and whether something needs review, and keeps the dates of the notes Claude edits",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,27 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.claude/scripts-tools/internal/systems.py\" context docs"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/systems/docs/scripts/docs.py\" hook post-edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/systems/docs/scripts/docs.py\" hook stop"
           }
         ]
       }

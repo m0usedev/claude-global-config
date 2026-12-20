@@ -1,5 +1,75 @@
 {
-  "structure": {
-    "basic": ["Entrada", "Áreas", "Recursos", "Archivo"]
+  "labels": {
+    "fields": {
+      "id": "id",
+      "group_id": "grupo_id",
+      "group": "grupo",
+      "description": "descripcion",
+      "type": "tipo",
+      "aliases": "aliases",
+      "sources": "fuentes",
+      "created": "creada",
+      "modified": "modificada",
+      "metadata_modified": "metadatos_modificados",
+      "path": "ruta",
+      "parent_id": "padre_id",
+      "parent": "padre",
+      "content": "contenido",
+      "subgroups": "subgrupos"
+    },
+    "folders": {
+      "docs": "Docs",
+      "catalog": "Catálogo"
+    },
+    "headings": {
+      "groups": "Agrupaciones",
+      "notes": "Notas",
+      "files": "Otros archivos"
+    },
+    "texts": {
+      "root_group": "Documentación",
+      "no_description": "(sin descripción)",
+      "group_column": "Agrupación",
+      "note_column": "Nota",
+      "file_column": "Archivo",
+      "description_column": "Descripción",
+      "root_description": "Toda la documentación del vault. Cada carpeta es una agrupación de notas relacionadas y tiene su propio índice."
+    },
+    "catalog": {
+      "folder": "Catálogo",
+      "id": "id",
+      "catalog": "catalogo",
+      "group": "grupo",
+      "path": "ruta",
+      "description": "descripcion",
+      "aliases": "aliases",
+      "parent_id": "padre_id",
+      "parent": "padre",
+      "content": "contenido",
+      "subgroups": "subgrupos",
+      "created": "creada",
+      "modified": "modificada",
+      "metadata_modified": "metadatos_modificados",
+      "terms": "Términos",
+      "types": "Catálogos",
+      "root_description": "Listas centralizadas de valores que comparten las notas de todos los sistemas del vault: cada carpeta es un catálogo y cada nota, un término.",
+      "no_description": "(sin descripción)",
+      "term_column": "Término",
+      "description_column": "Descripción",
+      "projects": "Proyectos",
+      "repository": "repositorio",
+      "contacts": "Contactos"
+    },
+    "catalog_descriptions": {
+      "Proyectos": "Proyectos de código y de trabajo a los que se refieren las notas.",
+      "Tecnologías": "Lenguajes, frameworks, librerías y herramientas."
+    }
+  },
+  "defaults": {
+    "note_types": ["procedimiento", "referencia", "concepto", "error", "proyecto", "guía", "análisis"],
+    "catalog_fields": {
+      "proyectos": "Proyectos",
+      "tecnologias": "Tecnologías"
+    }
   }
 }

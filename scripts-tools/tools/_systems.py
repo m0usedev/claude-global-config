@@ -53,6 +53,29 @@ def read_json(path: Path) -> dict:
         raise SystemsError(f"{path} is not valid JSON: {error}") from error
 
 
+# Líneas que necesita el .gitattributes de un vault: saltos de línea iguales desde Linux, WSL y Windows, y las huellas
+# de las notas revisadas unidas línea a línea cuando dos equipos las cambian a la vez
+GITATTRIBUTES_LINES = ("* text=auto eol=lf", ".claude/note-hashes.txt merge=union")
+
+
+def missing_gitattributes(path: Path) -> list[str]:
+    """Las líneas de GITATTRIBUTES_LINES que faltan en el .gitattributes de `path`."""
+    file = path / ".gitattributes"
+    present = set(file.read_text().splitlines()) if file.exists() else set()
+    return [line for line in GITATTRIBUTES_LINES if line not in present]
+
+
+def add_gitattributes(path: Path) -> list[str]:
+    """Añade al .gitattributes de `path` las líneas que le faltan. Devuelve las añadidas."""
+    missing = missing_gitattributes(path)
+    if missing:
+        file = path / ".gitattributes"
+        current = file.read_text() if file.exists() else ""
+        separator = "" if not current or current.endswith("\n") else "\n"
+        file.write_text(current + separator + "\n".join(missing) + "\n")
+    return missing
+
+
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")

@@ -9,27 +9,29 @@ description: Create a task in the user's tasks system (one Obsidian note per tas
 
 ## 1. Gather what the user already said
 
-From their message take the title, what it is about, the URL and external id (for example `PROJ-123` from a Jira link), the due date, and whether it is part of a bigger task or must wait for another one. Don't ask for what you already have.
+From their message take the title, what it is about (the **description**: one line, required), the URL and external id (for example `PROJ-123` from a Jira link), the due date, and whether it is part of a bigger task or must wait for another one. Don't ask for what you already have.
 
 ## 2. Get the options
 
 - `python3 ~/.claude/scripts-tools/internal/systems.py status tasks --json`: the instance `options` give the allowed `priorities`, `task_types`, `difficulties` and the `workflow` (statuses and initial status).
-- `TASKS contacts --json` and `TASKS projects --json`: the existing contacts and projects.
+- `TASKS contacts --json` and `TASKS projects --json`: the existing contacts and projects, with their description and aliases.
 
 ## 3. Ask only what's missing
 
 Use one AskUserQuestion with the missing ones, existing values first:
 
 - **Priority** and **task type**: required. Choose from the instance lists.
-- **Contacts**: at least one. Offer the existing ones. A new name needs the user's consent, then pass `--create-missing`. For a personal task, suggest a contact note for the user themselves.
-- **Projects**: optional. If you are working in a code project, propose the project whose `local_path` contains the current folder. If none does, offer to create one with `TASKS new-project "<name>" --local-path <folder>`. That links the code project to its tasks, so its tasks show up in the session context.
+- **Contacts**: at least one. Offer the existing ones, each with its description (who they are), so the user recognises them. A name the user gives may be an alias ("Ana" for "Ana López"): TASKS resolves it to the term, so don't treat it as new. A really new name needs the user's consent; create it with `TASKS new-contact "<name>" --description "<who they are>" [--alias <short name>]` before the task (better than `--create-missing`, which leaves it without a description). For a personal task, suggest a contact note for the user themselves.
+- **Projects**: optional. If you are working in a code project, `python3 ~/.claude/scripts-tools/internal/notes.py catalog current` gives its term (found by its repo or folder name): propose it. If it has none, offer to create one with `TASKS new-project "<name>" --from <project folder> --description "<what it is>"`. That links the code project to its tasks, so its tasks show up in the session context on every machine.
+- **Description**: required. Write it yourself from what the user said, in one line (it shows in lists, the session context and searches): don't ask for it unless the request says nothing about the task.
 - **Difficulty**: leave the default (the first value, "not decided") unless the user says it.
 - **Status**: the initial status, unless the work already started. In that case pass `--status` and a `--reason`.
 
 ## 4. Create it
 
 ```bash
-TASKS new --title "<title>" --priority <p> --type <t> --contact "<c>" [--project "<p>"] [--url <url> --id <ID>] \
+TASKS new --title "<title>" --description "<one line: what it is about>" --priority <p> --type <t> --contact "<c>" \
+  [--project "<p>"] [--url <url> --id <ID>] \
   [--due YYYY-MM-DD] [--parent <ref>] [--depends-on <ref>] [--create-missing] --json
 ```
 

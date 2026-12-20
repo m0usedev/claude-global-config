@@ -25,13 +25,15 @@ Run `LOGBOOK today --json`. It creates the note if it doesn't exist, with the it
 
 `--task` links the entry to the task and adds the task and its projects to the day's properties. That way each task knows which days it was worked on, and how long it took. Use it whenever an item or entry is about a task.
 
+`--project <p>` and `--contact <c>` (repeatable, on `add`, `log` and `micro`) link work that has no task, such as a meeting, a call or a review, to a project or a person of the shared catalogs: they go in the day's properties and as links at the end of the line. Use them when the entry is about a project or someone and there is no task. A name can be an alias ("Ana" for "Ana López"). If it isn't in the catalog, the command stops: ask the user whether to create it, then `python3 ~/.claude/scripts-tools/internal/notes.py catalog add <catalog> "<name>" --description "<one line>" [--alias <short name>]` and retry. Times are the vault's (its `timezone` option).
+
 If a small task grows (more than a day, needs analysis, involves other people), propose turning it into a task:
 
 ```bash
-LOGBOOK promote "<title>" --priority <p> --type <t> --contact "<c>" [--project "<p>"] [--create-missing]
+LOGBOOK promote "<title>" --description "<one line>" --priority <p> --type <t> --contact "<c>" [--project "<p>"] [--create-missing]
 ```
 
-Ask for the missing fields as tasks:new does. The small task's definition becomes the task's summary, and the day links to the new task.
+Ask for the missing fields as tasks:new does; write the description yourself from the small task's definition. The small task's definition becomes the task's summary, and the day links to the new task.
 
 ## 3. Save
 

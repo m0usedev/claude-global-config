@@ -2,6 +2,7 @@
   "labels": {
     "fields": {
       "id": "id",
+      "description": "description",
       "priority": "priority",
       "status": "status",
       "status_reason": "status_reason",
@@ -11,6 +12,8 @@
       "due_date": "due_date",
       "end_date": "end_date",
       "created": "created",
+      "modified": "modified",
+      "metadata_modified": "metadata_modified",
       "projects": "project",
       "contacts": "contact",
       "url": "task_url",
@@ -19,7 +22,6 @@
       "related": "related",
       "company": "company",
       "role": "role",
-      "local_path": "path",
       "repository": "repository"
     },
     "values": {
@@ -43,8 +45,8 @@
     },
     "folders": {
       "tasks": "Tasks",
-      "contacts": "Contacts",
-      "projects": "Projects",
+      "contacts": "Catalog/Contacts",
+      "projects": "Catalog/Projects",
       "templates": "Templates",
       "resources": "resources"
     },
@@ -63,6 +65,35 @@
       "final": "Final statuses",
       "view_open": "Open",
       "view_all": "All"
+    },
+    "catalog": {
+      "folder": "Catalog",
+      "id": "id",
+      "catalog": "catalog",
+      "group": "group",
+      "path": "path",
+      "description": "description",
+      "aliases": "aliases",
+      "parent_id": "parent_id",
+      "parent": "parent",
+      "content": "content",
+      "subgroups": "subgroups",
+      "created": "created",
+      "modified": "modified",
+      "metadata_modified": "metadata_modified",
+      "terms": "Terms",
+      "types": "Catalogs",
+      "root_description": "Central lists of values shared by the notes of every system in the vault: each folder is a catalog and each note, a term.",
+      "no_description": "(no description)",
+      "term_column": "Term",
+      "description_column": "Description",
+      "projects": "Projects",
+      "repository": "repository",
+      "contacts": "Contacts"
+    },
+    "catalog_descriptions": {
+      "Contacts": "People you work with: colleagues, clients and the people responsible for tasks.",
+      "Projects": "Code and work projects the notes refer to."
     }
   },
   "defaults": {
