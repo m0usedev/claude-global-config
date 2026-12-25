@@ -36,3 +36,5 @@ scripts-tools/venv
 **/__pycache__/
 
 skills/synced/*
+skills/.trash/
+backups/**
