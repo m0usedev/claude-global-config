@@ -9,9 +9,13 @@ The permission level of each git command is set in `settings.json` (`allow`, `as
 
 | Level | Typical commands | Behavior |
 |---|---|---|
-| **allow** | Read-only: `status`, `diff`, `log`, `show`, `blame`, `branch` (list), `fetch`, `switch` | Run directly, no explanation needed |
-| **ask** | Changes local history or the working tree: `add`, `commit`, `checkout`, `restore`, `reset`, `rebase`, `merge`, `pull`, `stash push/pop/drop`, `branch -d/-D/-m`, `rm`, `mv` | Explain first, then run it so the user approves the prompt |
+| **allow** | Read-only: `status`, `diff`, `log`, `show`, `blame`, `branch` (list), `fetch`; also `switch` and `add` | Run directly, no explanation needed |
+| **ask** | Changes local history or the working tree: `commit`, `checkout`, `restore`, `reset`, `rebase`, `merge`, `pull`, `stash push/pop/drop`, `branch -d/-D/-m`, `rm`, `mv` | Explain first, then run it so the user approves the prompt |
 | **deny** | Touches the remote or destroys work: `push`, `clean` | Never try. Explain and hand the command to the user |
+
+## Looking at another repository
+
+Use `git -C <path> <command>`, not `cd <path> && git <command>`. Claude Code always asks for approval on the `cd` form, because git in a new directory can run that directory's hooks. The read-only commands are allowed with `git -C`, and the `ask` and `deny` levels are the same with it. Run one command per call, without `-c`, `--exec-path` or `--config-env`.
 
 ## Before an `ask` command
 
