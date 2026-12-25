@@ -23,6 +23,10 @@ Si existe ~/.claude/settings.machine.json, se pasa con --settings.
 Si existe ~/.claude/systems-enabled/ (los plugins de los sistemas instalados), se pasa con --plugin-dir.
 """
 
+import shutil
+import signal
+import subprocess
+
 import _style as style
 
 MODES = {
@@ -51,6 +55,20 @@ MACHINE_SETTINGS = os.path.expanduser("~/.claude/settings.machine.json")
 SYSTEMS_ENABLED = os.path.expanduser("~/.claude/systems-enabled")
 
 
+def launch(args, env):
+    if os.name != "nt":
+        os.execvpe(args[0], args, env)
+
+    # En Windows exec no sustituye el proceso: lanza otro y termina este, así que la terminal
+    # recupera el control y compite con Claude por el teclado. Hay que esperar a que acabe.
+    executable = shutil.which(args[0])
+    if executable is None:
+        print(style.error(f"{args[0]} not found in PATH"), file=sys.stderr)
+        sys.exit(127)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C lo gestiona Claude
+    sys.exit(subprocess.run([executable] + args[1:], env=env).returncode)
+
+
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in MODES:
         print(style.error(f"Usage: {os.path.basename(sys.argv[0])} <{'|'.join(MODES)}>"), file=sys.stderr)
@@ -64,7 +82,7 @@ def main():
         args += ["--settings", MACHINE_SETTINGS]
     if os.path.isdir(SYSTEMS_ENABLED):
         args += ["--plugin-dir", SYSTEMS_ENABLED]
-    os.execvpe(args[0], args, env)
+    launch(args, env)
 
 
 if __name__ == '__main__':
